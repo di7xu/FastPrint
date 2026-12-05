@@ -147,7 +147,7 @@ export function DocumentPreviewModal({
         <div className="flex-1 overflow-auto p-4 bg-gray-50">
           {!source && (
             <div className="py-16 text-center text-sm text-gray-500">
-              File preview is unavailable (completed files are auto-cleaned from disk).
+              This order is complete and the document was removed for customer privacy.
             </div>
           )}
 

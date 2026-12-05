@@ -3,6 +3,14 @@ name = "print_pickup_server"
 version = "0.1.0"
 edition = "2021"
 
+[lib]
+name = "print_pickup_server"
+path = "src/lib.rs"
+
+[[bin]]
+name = "print_pickup_server"
+path = "src/main.rs"
+
 [dependencies]
 axum = { version = "0.8", features = ["multipart"] }
 chrono = { version = "0.4", features = ["serde"] }

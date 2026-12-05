@@ -72,7 +72,7 @@ export function DocxPreviewBox({ source, onEstimatedPages }: DocxPreviewBoxProps
       {loading && (
         <div className="flex items-center justify-center gap-2 py-12 text-sm text-gray-600">
           <Loader2 className="h-4 w-4 animate-spin text-blue-700" />
-          <span>Rendering Word document preview</span>
+          <span>Loading document preview</span>
         </div>
       )}
       {error && (

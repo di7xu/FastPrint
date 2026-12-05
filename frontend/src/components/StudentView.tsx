@@ -18,7 +18,6 @@ import type { OrderRecord, ShopConfig } from '../types';
 import { createOrderWithFile, fetchOrder } from '../services/api';
 import { pdfEngine } from '../services/pdfEngine';
 import { formatBytes, formatInr } from '../utils/formatters';
-import { buildSamplePdfFile } from '../utils/samplePdf';
 import { DocxPreviewBox } from './DocxPreviewBox';
 import { DocumentPreviewModal } from './DocumentPreviewModal';
 import { PdfPageEditor, type PdfEditState } from './PdfPageEditor';
@@ -40,10 +39,10 @@ export function StudentView({
 }: StudentViewProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Smooth QR bottom-sheet pop-up animation when arriving from QR scan
+  // Smooth bottom-sheet welcome popup on QR scan
   const [showWelcomeSheet, setShowWelcomeSheet] = useState(qrEntryMode);
 
-  // Uploaded file state
+  // Selected document state
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [fileExt, setFileExt] = useState<'pdf' | 'docx' | null>(null);
   const [rawPdfBytes, setRawPdfBytes] = useState<ArrayBuffer | null>(null);
@@ -56,7 +55,7 @@ export function StudentView({
   const [analyzingFile, setAnalyzingFile] = useState(false);
   const [fileError, setFileError] = useState<string | null>(null);
 
-  // Dynamic print config synced from ShopOwnerView
+  // Dynamic print options from Shop Owner
   const [selectedOptionId, setSelectedOptionId] = useState<string>(
     shop.printOptions[0]?.id ?? ''
   );
@@ -65,12 +64,11 @@ export function StudentView({
   const [selectedAddonIds, setSelectedAddonIds] = useState<string[]>([]);
   const [customerName, setCustomerName] = useState('');
 
-  // Checkout / Razorpay simulation state
+  // Payment & submission state
   const [paying, setPaying] = useState(false);
   const [paymentStage, setPaymentStage] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
-  // Document full-screen preview modal
   const [previewOpen, setPreviewOpen] = useState(false);
   const [liveTicket, setLiveTicket] = useState<OrderRecord | null>(activeOrder);
 
@@ -78,7 +76,6 @@ export function StudentView({
     setLiveTicket(activeOrder);
   }, [activeOrder]);
 
-  // Keep selected printOptionId & addonIds valid if Shop Owner edits catalog live
   useEffect(() => {
     if (!shop.printOptions.some((o) => o.id === selectedOptionId)) {
       setSelectedOptionId(shop.printOptions[0]?.id ?? '');
@@ -88,7 +85,6 @@ export function StudentView({
     );
   }, [shop.printOptions, shop.addons, selectedOptionId]);
 
-  // Periodically re-check active ticket status as safety net alongside SSE
   useEffect(() => {
     if (!liveTicket || liveTicket.status === 'ready') return;
     const timer = window.setInterval(async () => {
@@ -96,7 +92,7 @@ export function StudentView({
         const fresh = await fetchOrder(liveTicket.id);
         setLiveTicket(fresh);
       } catch {
-        // ignore transient network check
+        // ignore transient refresh failure
       }
     }, 6000);
     return () => window.clearInterval(timer);
@@ -133,7 +129,7 @@ export function StudentView({
     const isDocx = lower.endsWith('.docx');
 
     if (!isPdf && !isDocx) {
-      setFileError('Please select a .pdf or .docx document.');
+      setFileError('Please select a PDF or Word (.docx) document.');
       return;
     }
 
@@ -160,7 +156,7 @@ export function StudentView({
       }
     } catch (err) {
       setFileError(
-        err instanceof Error ? err.message : 'Unable to read the selected file.'
+        err instanceof Error ? err.message : 'Unable to open this file.'
       );
       setSelectedFile(null);
       setFileExt(null);
@@ -168,11 +164,6 @@ export function StudentView({
     } finally {
       setAnalyzingFile(false);
     }
-  };
-
-  const handleSamplePick = async (name: string, title: string, pages: number) => {
-    const file = buildSamplePdfFile(name, title, pages);
-    await handleFileChosen(file);
   };
 
   const toggleAddon = (id: string) => {
@@ -184,7 +175,7 @@ export function StudentView({
   const handlePayAndPlaceOrder = async () => {
     if (!selectedFile || !fileExt || !activeOption) return;
     if (!shop.isOnline) {
-      setSubmitError('This shop is currently offline. Please wait until it reopens.');
+      setSubmitError('This shop is currently closed. Please try again when it reopens.');
       return;
     }
 
@@ -201,7 +192,7 @@ export function StudentView({
           Object.values(pdfEditState.rotations).some((deg) => deg % 360 !== 0);
 
         if (hasEdits) {
-          setPaymentStage('Preparing edited PDF pages...');
+          setPaymentStage('Preparing selected pages...');
           const exported = await pdfEngine.exportEditedPdf(
             rawPdfBytes,
             pdfEditState.keptPages,
@@ -215,14 +206,14 @@ export function StudentView({
         }
       }
 
-      setPaymentStage('Verifying UPI / Razorpay payment...');
-      await new Promise((r) => setTimeout(r, 700));
+      setPaymentStage('Confirming payment...');
+      await new Promise((r) => setTimeout(r, 600));
 
-      setPaymentStage('Sending file to shop printer queue...');
+      setPaymentStage('Sending document to shop...');
       const created = await createOrderWithFile({
         shopSlug: shop.slug,
         file: fileToUpload,
-        customerName: customerName.trim() || 'Student',
+        customerName: customerName.trim() || 'Customer',
         printOptionId: activeOption.id,
         sides,
         copies,
@@ -237,7 +228,7 @@ export function StudentView({
       setRawPdfBytes(null);
     } catch (err) {
       setSubmitError(
-        err instanceof Error ? err.message : 'Order could not be placed. Try again.'
+        err instanceof Error ? err.message : 'Order could not be placed. Please try again.'
       );
     } finally {
       setPaying(false);
@@ -245,20 +236,18 @@ export function StudentView({
     }
   };
 
-  // --- SUCCESS TICKET VIEW ---
   if (liveTicket) {
     const stepIndex =
       liveTicket.status === 'ready' ? 2 : liveTicket.status === 'printing' ? 1 : 0;
 
     const steps = [
       { label: 'Order Placed', sub: 'Payment confirmed' },
-      { label: 'Printing', sub: 'Shop is printing now' },
-      { label: 'Ready for Pickup', sub: 'Collect from counter' },
+      { label: 'Printing', sub: 'Your document is being printed' },
+      { label: 'Ready for Pickup', sub: 'Collect from the shop counter' },
     ];
 
     return (
       <div className="mx-auto w-full max-w-md px-4 pb-10 pt-4">
-        {/* Header */}
         <header className="flex items-center justify-between border-b border-gray-200 pb-3 mb-5">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-700 text-white">
@@ -271,11 +260,10 @@ export function StudentView({
           </div>
           <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700">
             <span className="h-2 w-2 rounded-full bg-emerald-600" />
-            Live Ticket
+            Active Token
           </span>
         </header>
 
-        {/* Success Ticket Card */}
         <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-xs space-y-5">
           <div className="text-center border-b border-dashed border-gray-200 pb-5">
             <p className="text-xs font-medium text-gray-500">Your Pickup Token</p>
@@ -287,7 +275,6 @@ export function StudentView({
             </p>
           </div>
 
-          {/* 3-Step Live Progress Tracker */}
           <div className="space-y-3" aria-label="Order progress tracker">
             {steps.map((step, idx) => {
               const completed = idx < stepIndex || (idx === 2 && stepIndex === 2);
@@ -336,7 +323,6 @@ export function StudentView({
             })}
           </div>
 
-          {/* Order Summary Box */}
           <div className="rounded-xl border border-gray-200 bg-gray-50 p-3.5 text-xs space-y-1.5">
             <div className="flex items-center justify-between gap-2">
               <span className="text-gray-500">Document</span>
@@ -345,11 +331,11 @@ export function StudentView({
               </span>
             </div>
             <div className="flex items-center justify-between gap-2">
-              <span className="text-gray-500">Specs</span>
+              <span className="text-gray-500">Print Details</span>
               <span className="font-medium text-gray-900 text-right">
                 {liveTicket.pageCount} pg • {liveTicket.printOptionName} •{' '}
-                {liveTicket.sides === 'double' ? 'Double' : 'Single'} • {liveTicket.copies}{' '}
-                {liveTicket.copies > 1 ? 'copies' : 'copy'}
+                {liveTicket.sides === 'double' ? 'Double-Sided' : 'Single-Sided'} •{' '}
+                {liveTicket.copies} {liveTicket.copies > 1 ? 'copies' : 'copy'}
               </span>
             </div>
             {liveTicket.addons.length > 0 && (
@@ -361,7 +347,7 @@ export function StudentView({
               </div>
             )}
             <div className="flex items-center justify-between gap-2 border-t border-gray-200 pt-2 mt-2">
-              <span className="font-medium text-gray-700">Paid via UPI</span>
+              <span className="font-medium text-gray-700">Amount Paid</span>
               <span className="text-sm font-semibold text-gray-900 tabular-nums">
                 {formatInr(liveTicket.totalAmount)}
               </span>
@@ -391,10 +377,9 @@ export function StudentView({
   }
 
   return (
-    <div className="mx-auto w-full max-w-md min-h-[calc(100dvh-3.5rem)] flex flex-col bg-gray-50">
-      {/* Main Scrollable Content */}
+    <div className="mx-auto w-full max-w-md min-h-dvh flex flex-col bg-gray-50">
       <div className="flex-1 px-4 pt-3 pb-36 space-y-4">
-        {/* 1. Header */}
+        {/* Header */}
         <header className="flex items-center justify-between gap-3 rounded-2xl border border-gray-200 bg-white px-4 py-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-700 text-white">
@@ -429,7 +414,7 @@ export function StudentView({
             <button
               type="button"
               onClick={() => setShowWelcomeSheet(true)}
-              aria-label="Shop info and profile"
+              aria-label="Shop rates and details"
               className="flex h-10 w-10 items-center justify-center rounded-full border border-gray-200 bg-gray-50 text-gray-700 hover:bg-gray-100"
             >
               <User className="h-4 w-4" />
@@ -439,11 +424,11 @@ export function StudentView({
 
         {!shop.isOnline && (
           <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
-            This shop is currently offline and not accepting new print orders.
+            This shop is currently closed and not accepting new orders.
           </div>
         )}
 
-        {/* 2. Upload Section */}
+        {/* File Picker */}
         <input
           ref={fileInputRef}
           type="file"
@@ -463,8 +448,8 @@ export function StudentView({
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              disabled={analyzingFile}
-              className="w-full rounded-xl border-2 border-dashed border-gray-300 bg-gray-50 px-4 py-10 text-center hover:border-blue-600 hover:bg-blue-50/40 transition-colors"
+              disabled={analyzingFile || !shop.isOnline}
+              className="w-full rounded-xl border-2 border-dashed border-gray-300 bg-gray-50 px-4 py-12 text-center hover:border-blue-600 hover:bg-blue-50/40 transition-colors disabled:opacity-50"
             >
               <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full border border-gray-200 bg-white text-blue-700">
                 {analyzingFile ? (
@@ -474,10 +459,10 @@ export function StudentView({
                 )}
               </div>
               <p className="text-base font-semibold text-gray-900">
-                {analyzingFile ? 'Opening Document Engine...' : 'Tap to Upload PDF or DOCX'}
+                {analyzingFile ? 'Opening document...' : 'Tap to Upload PDF or Word File'}
               </p>
               <p className="mt-1 text-xs text-gray-500">
-                Instant page detection, page removal &amp; preview on your phone
+                Supports .pdf and .docx documents from your phone
               </p>
             </button>
 
@@ -486,47 +471,9 @@ export function StudentView({
                 {fileError}
               </p>
             )}
-
-            {/* Quick Realistic Campus Samples */}
-            <div className="pt-1">
-              <p className="text-xs font-medium text-gray-500 mb-2">
-                Or test instantly with a sample campus file
-              </p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() =>
-                    void handleSamplePick(
-                      'Engineering_Maths_PYQ.pdf',
-                      'Engineering Mathematics III - PYQ',
-                      8
-                    )
-                  }
-                  className="flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2 text-left text-xs font-medium text-gray-700 hover:bg-gray-50"
-                >
-                  <FileText className="h-4 w-4 shrink-0 text-blue-700" />
-                  <span className="truncate">Engineering_Maths_PYQ.pdf</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    void handleSamplePick(
-                      'DBMS_Unit3_Notes.pdf',
-                      'DBMS Unit 3 Normalization Notes',
-                      5
-                    )
-                  }
-                  className="flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2 text-left text-xs font-medium text-gray-700 hover:bg-gray-50"
-                >
-                  <FileText className="h-4 w-4 shrink-0 text-blue-700" />
-                  <span className="truncate">DBMS_Unit3_Notes.pdf</span>
-                </button>
-              </div>
-            </div>
           </section>
         ) : (
           <>
-            {/* Selected File Summary Card */}
             <section className="rounded-2xl border border-gray-200 bg-white p-3.5 flex items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
                 <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-700">
@@ -556,7 +503,6 @@ export function StudentView({
               </button>
             </section>
 
-            {/* Independent Document Engine (MuPDF for PDF, docx-preview for Word) */}
             {fileExt === 'pdf' && (
               <PdfPageEditor
                 fileBytes={rawPdfBytes}
@@ -570,9 +516,9 @@ export function StudentView({
               <section className="rounded-2xl border border-gray-200 bg-white p-3.5 space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <div>
-                    <p className="text-sm font-semibold text-gray-900">Word Preview</p>
+                    <p className="text-sm font-semibold text-gray-900">Document Preview</p>
                     <p className="text-xs text-gray-500">
-                      Confirm page count for accurate billing
+                      Confirm total pages to print
                     </p>
                   </div>
                   <div className="flex items-center gap-1.5">
@@ -580,7 +526,7 @@ export function StudentView({
                     <button
                       type="button"
                       onClick={() => setDocxPageCount((p) => Math.max(1, p - 1))}
-                      aria-label="Decrease Word page count"
+                      aria-label="Decrease page count"
                       className="flex h-8 w-8 min-h-0 items-center justify-center rounded-lg border border-gray-200 bg-white text-gray-700"
                     >
                       <Minus className="h-3.5 w-3.5" />
@@ -591,7 +537,7 @@ export function StudentView({
                     <button
                       type="button"
                       onClick={() => setDocxPageCount((p) => p + 1)}
-                      aria-label="Increase Word page count"
+                      aria-label="Increase page count"
                       className="flex h-8 w-8 min-h-0 items-center justify-center rounded-lg border border-gray-200 bg-white text-gray-700"
                     >
                       <Plus className="h-3.5 w-3.5" />
@@ -605,9 +551,8 @@ export function StudentView({
               </section>
             )}
 
-            {/* 3. Dynamic Print Settings Form */}
+            {/* Print Settings */}
             <section className="rounded-2xl border border-gray-200 bg-white p-4 space-y-4">
-              {/* Dynamic Print Types (From Shop Owner's Live List) */}
               <div>
                 <label className="block text-sm font-semibold text-gray-900 mb-2">
                   Print Type
@@ -650,7 +595,6 @@ export function StudentView({
                 </div>
               </div>
 
-              {/* Single-Sided vs Double-Sided */}
               <div>
                 <label className="block text-sm font-semibold text-gray-900 mb-2">
                   Paper Sides
@@ -687,7 +631,6 @@ export function StudentView({
                 </div>
               </div>
 
-              {/* Number of Copies */}
               <div className="flex items-center justify-between gap-3 pt-1">
                 <div>
                   <p className="text-sm font-semibold text-gray-900">Number of Copies</p>
@@ -718,7 +661,6 @@ export function StudentView({
                 </div>
               </div>
 
-              {/* Dynamic Finishing Add-ons (Hidden if Owner removes all add-ons) */}
               {shop.addons.length > 0 && (
                 <div className="pt-1 border-t border-gray-100">
                   <label className="block text-sm font-semibold text-gray-900 mb-2">
@@ -749,20 +691,19 @@ export function StudentView({
                 </div>
               )}
 
-              {/* Optional Name for Pickup */}
               <div className="pt-1 border-t border-gray-100">
                 <label
-                  htmlFor="student-name"
+                  htmlFor="customer-name"
                   className="block text-xs font-medium text-gray-600 mb-1.5"
                 >
-                  Your Name (optional, shown on counter slip)
+                  Your Name (optional, for counter pickup)
                 </label>
                 <input
-                  id="student-name"
+                  id="customer-name"
                   type="text"
                   value={customerName}
                   onChange={(e) => setCustomerName(e.target.value)}
-                  placeholder="e.g. Aarav / Roll 24"
+                  placeholder="Enter your name"
                   className="w-full rounded-xl border border-gray-200 bg-gray-50 px-3.5 py-2.5 text-base text-gray-900 placeholder:text-gray-400 focus:border-blue-700 focus:bg-white focus:outline-none"
                 />
               </div>
@@ -777,7 +718,7 @@ export function StudentView({
         )}
       </div>
 
-      {/* 4 & 5. Sticky Bottom Live Pricing Card & Payment Action */}
+      {/* Sticky Bottom Checkout */}
       {selectedFile && (
         <div className="fixed bottom-0 left-0 right-0 z-20 border-t border-gray-200 bg-white/95 backdrop-blur-xs safe-bottom-bar pt-3">
           <div className="mx-auto max-w-md space-y-2.5">
@@ -814,7 +755,7 @@ export function StudentView({
         </div>
       )}
 
-      {/* Animated Bottom-Sheet Pop-up Entry on QR Scan */}
+      {/* Animated Bottom-Sheet Entry on QR Scan */}
       {showWelcomeSheet && (
         <div className="fixed inset-0 z-30 flex items-end justify-center bg-gray-900/45 animate-backdrop-enter">
           <div className="w-full max-w-md rounded-t-3xl border border-gray-200 bg-white p-5 pb-7 shadow-xl animate-sheet-enter">
@@ -825,7 +766,6 @@ export function StudentView({
                   <Printer className="h-5 w-5" />
                 </div>
                 <div>
-                  <p className="text-xs font-medium text-blue-700">QR Verified Counter</p>
                   <h2 className="text-lg font-semibold text-gray-900">{shop.name}</h2>
                   <p className="text-xs text-gray-500">{shop.location}</p>
                 </div>
@@ -833,7 +773,7 @@ export function StudentView({
               <button
                 type="button"
                 onClick={() => setShowWelcomeSheet(false)}
-                aria-label="Close welcome sheet"
+                aria-label="Close"
                 className="rounded-lg p-2 text-gray-500 hover:bg-gray-100"
               >
                 <X className="h-5 w-5" />
@@ -841,7 +781,7 @@ export function StudentView({
             </div>
 
             <div className="mt-4 rounded-xl border border-gray-200 bg-gray-50 p-3 space-y-1.5">
-              <p className="text-xs font-medium text-gray-600">Live Shop Rates</p>
+              <p className="text-xs font-medium text-gray-600">Current Shop Rates</p>
               <div className="space-y-1">
                 {shop.printOptions.map((opt) => (
                   <div
@@ -867,21 +807,20 @@ export function StudentView({
                 }}
                 className="w-full rounded-xl bg-blue-700 py-3.5 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50"
               >
-                Select PDF or DOCX File
+                Select PDF or Word File
               </button>
               <button
                 type="button"
                 onClick={() => setShowWelcomeSheet(false)}
                 className="w-full rounded-xl border border-gray-200 bg-white py-2.5 text-xs font-medium text-gray-700 hover:bg-gray-50"
               >
-                Continue to Page
+                View Order Page
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* Document Full-Screen Modal */}
       {selectedFile && fileExt && (
         <DocumentPreviewModal
           open={previewOpen}

@@ -3,6 +3,8 @@ node_modules/
 frontend/node_modules/
 frontend/dist/
 backend/target/
+src-tauri/target/
+src-tauri/gen/
 **/target/
 
 # Local Database & Uploaded Files

@@ -4,7 +4,6 @@ import {
   CheckCircle2,
   Copy,
   Download,
-  ExternalLink,
   FileText,
   Plus,
   Printer,
@@ -28,7 +27,6 @@ interface ShopOwnerViewProps {
   networkInfo: NetworkInfo | null;
   onShopUpdated: (next: ShopConfig) => void;
   onOrderUpdated: (next: OrderRecord) => void;
-  onOpenStudentQrPreview: () => void;
 }
 
 interface DraftPrintOption {
@@ -51,17 +49,14 @@ export function ShopOwnerView({
   networkInfo,
   onShopUpdated,
   onOrderUpdated,
-  onOpenStudentQrPreview,
 }: ShopOwnerViewProps) {
-  const [activeTab, setActiveTab] = useState<'pos' | 'setup'>('pos');
+  const [activeTab, setActiveTab] = useState<'orders' | 'setup'>('orders');
   const [queueFilter, setQueueFilter] = useState<'active' | 'completed'>('active');
 
-  // POS action loading & toast feedback
   const [busyOrderId, setBusyOrderId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [previewOrder, setPreviewOrder] = useState<OrderRecord | null>(null);
 
-  // Dynamic Shop Setup & Price List Draft
   const [draftName, setDraftName] = useState(shop.name);
   const [draftLocation, setDraftLocation] = useState(shop.location);
   const [draftOptions, setDraftOptions] = useState<DraftPrintOption[]>([]);
@@ -70,7 +65,6 @@ export function ShopOwnerView({
   const [saveError, setSaveError] = useState<string | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
 
-  // Custom QR base URL (auto-uses LAN IP if opened via localhost so phones can scan!)
   const defaultOrigin = useMemo(() => {
     const loc = window.location;
     if (
@@ -89,7 +83,6 @@ export function ShopOwnerView({
 
   const qrCanvasWrapperRef = useRef<HTMLDivElement>(null);
 
-  // Sync draft state whenever shop updates from backend
   useEffect(() => {
     setDraftName(shop.name);
     setDraftLocation(shop.location);
@@ -161,11 +154,11 @@ export function ShopOwnerView({
       onShopUpdated(updated);
       setToast(
         updated.isOnline
-          ? 'Shop is now ONLINE and accepting orders'
-          : 'Shop switched OFFLINE'
+          ? 'Shop is now OPEN for orders'
+          : 'Shop is now CLOSED'
       );
     } catch (err) {
-      setToast(err instanceof Error ? err.message : 'Failed to toggle shop status');
+      setToast(err instanceof Error ? err.message : 'Unable to update shop status');
     }
   };
 
@@ -189,11 +182,11 @@ export function ShopOwnerView({
 
       setToast(
         order.hasFile
-          ? `Downloading ${order.fileName} for printing (${order.token})`
-          : `Moved ${order.token} to Printing`
+          ? `Opening ${order.fileName} (${order.token})`
+          : `${order.token} marked as Printing`
       );
     } catch (err) {
-      setToast(err instanceof Error ? err.message : 'Failed to start printing');
+      setToast(err instanceof Error ? err.message : 'Unable to start printing');
     } finally {
       setBusyOrderId(null);
     }
@@ -204,9 +197,9 @@ export function ShopOwnerView({
     try {
       const updated = await updateOrderStatus(order.id, 'ready');
       onOrderUpdated(updated);
-      setToast(`${order.token} marked Ready — moved to Completed`);
+      setToast(`${order.token} is Ready for Pickup`);
     } catch (err) {
-      setToast(err instanceof Error ? err.message : 'Failed to update order');
+      setToast(err instanceof Error ? err.message : 'Unable to update order');
     } finally {
       setBusyOrderId(null);
     }
@@ -230,7 +223,7 @@ export function ShopOwnerView({
       }));
 
     if (cleanOptions.length === 0) {
-      setSaveError('Keep at least one print option.');
+      setSaveError('Please keep at least one print option.');
       return;
     }
 
@@ -252,9 +245,9 @@ export function ShopOwnerView({
         addons: cleanAddons,
       });
       onShopUpdated(updated);
-      setToast('Live prices & service list updated for all QR scans');
+      setToast('Shop rates and service list saved');
     } catch (err) {
-      setSaveError(err instanceof Error ? err.message : 'Failed to save changes');
+      setSaveError(err instanceof Error ? err.message : 'Unable to save changes');
     } finally {
       setSavingShop(false);
     }
@@ -278,13 +271,12 @@ export function ShopOwnerView({
       setCopiedLink(true);
       setTimeout(() => setCopiedLink(false), 1800);
     } catch {
-      setToast('Copy failed — copy link from input box');
+      setToast('Copy failed — please copy the address manually');
     }
   };
 
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-5 space-y-5">
-      {/* Toast Notification */}
       {toast && (
         <div
           role="status"
@@ -294,7 +286,7 @@ export function ShopOwnerView({
         </div>
       )}
 
-      {/* 1. POS Header */}
+      {/* Header */}
       <header className="flex flex-col gap-3 rounded-2xl border border-gray-200 bg-white p-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-3 min-w-0">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gray-900 text-white">
@@ -303,7 +295,7 @@ export function ShopOwnerView({
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="text-lg font-semibold text-gray-900">
-                Print &amp; Pickup POS
+                Print &amp; Pickup
               </h1>
               <span className="rounded-md border border-gray-200 bg-gray-50 px-2 py-0.5 text-xs font-medium text-gray-600">
                 {shop.name}
@@ -314,7 +306,6 @@ export function ShopOwnerView({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          {/* Shop Online Toggle */}
           <button
             type="button"
             onClick={() => void toggleOnlineStatus()}
@@ -329,22 +320,21 @@ export function ShopOwnerView({
                 shop.isOnline ? 'bg-emerald-600' : 'bg-red-600'
               }`}
             />
-            <span>Shop Status: {shop.isOnline ? 'ONLINE' : 'OFFLINE'}</span>
+            <span>Shop Status: {shop.isOnline ? 'OPEN' : 'CLOSED'}</span>
           </button>
 
-          {/* Navigation Tabs */}
           <div className="inline-flex rounded-xl border border-gray-200 bg-gray-100 p-1">
             <button
               type="button"
-              onClick={() => setActiveTab('pos')}
+              onClick={() => setActiveTab('orders')}
               className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
-                activeTab === 'pos'
+                activeTab === 'orders'
                   ? 'bg-white text-gray-900 shadow-xs'
                   : 'text-gray-600 hover:text-gray-900'
               }`}
             >
               <Printer className="h-3.5 w-3.5" />
-              <span>Live Queue ({activeOrders.length})</span>
+              <span>Orders ({activeOrders.length})</span>
             </button>
             <button
               type="button"
@@ -356,16 +346,16 @@ export function ShopOwnerView({
               }`}
             >
               <QrCode className="h-3.5 w-3.5" />
-              <span>QR &amp; Pricing</span>
+              <span>Counter QR &amp; Rates</span>
             </button>
           </div>
         </div>
       </header>
 
-      {/* Metrics Strip */}
+      {/* Metrics */}
       <section className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <div className="rounded-xl border border-gray-200 bg-white p-3.5">
-          <p className="text-xs text-gray-500">Waiting in Queue</p>
+          <p className="text-xs text-gray-500">Waiting</p>
           <p className="mt-1 text-2xl font-semibold text-gray-900 tabular-nums">
             {stats.placed}
           </p>
@@ -377,7 +367,7 @@ export function ShopOwnerView({
           </p>
         </div>
         <div className="rounded-xl border border-gray-200 bg-white p-3.5">
-          <p className="text-xs text-gray-500">Ready / Completed</p>
+          <p className="text-xs text-gray-500">Ready for Pickup</p>
           <p className="mt-1 text-2xl font-semibold text-emerald-700 tabular-nums">
             {stats.ready}
           </p>
@@ -390,18 +380,17 @@ export function ShopOwnerView({
         </div>
       </section>
 
-      {activeTab === 'pos' ? (
-        /* 2. LIVE ORDER TABLE / GRID */
+      {activeTab === 'orders' ? (
         <section className="rounded-2xl border border-gray-200 bg-white overflow-hidden">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 px-4 py-3.5">
             <div>
-              <h2 id="pos-queue-heading" className="text-base font-semibold text-gray-900">
+              <h2 id="orders-heading" className="text-base font-semibold text-gray-900">
                 {queueFilter === 'active' ? 'Incoming Print Orders' : 'Completed Orders'}
               </h2>
               <p className="text-xs text-gray-500">
                 {queueFilter === 'active'
-                  ? 'Click document to inspect, Print Now to download, Mark as Ready when printed'
-                  : 'Files auto-cleaned from disk after marking Ready'}
+                  ? 'Click any document name to preview, Print Now to download, and Mark as Ready when finished'
+                  : 'Completed documents are removed automatically after pickup'}
               </p>
             </div>
 
@@ -432,25 +421,42 @@ export function ShopOwnerView({
           </div>
 
           {displayedOrders.length === 0 ? (
-            <div className="px-4 py-14 text-center text-sm text-gray-500">
-              {queueFilter === 'active'
-                ? 'No pending orders right now. New QR orders appear here automatically.'
-                : 'No completed orders yet.'}
+            <div className="px-4 py-14 text-center space-y-3">
+              <p className="text-sm font-medium text-gray-700">
+                {queueFilter === 'active'
+                  ? 'No active print orders yet.'
+                  : 'No completed orders yet.'}
+              </p>
+              {queueFilter === 'active' && (
+                <div>
+                  <p className="text-xs text-gray-500 mb-3">
+                    Customers can scan your counter QR code to upload documents directly here.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('setup')}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-4 py-2 text-xs font-semibold text-gray-800 hover:bg-gray-50"
+                  >
+                    <QrCode className="h-3.5 w-3.5" />
+                    <span>Show Counter QR Code</span>
+                  </button>
+                </div>
+              )}
             </div>
           ) : (
             <div
               tabIndex={0}
               role="region"
-              aria-labelledby="pos-queue-heading"
+              aria-labelledby="orders-heading"
               className="pos-table-wrapper p-3 sm:p-0"
             >
               <table className="pos-responsive-table w-full text-left border-collapse">
                 <thead>
                   <tr className="border-b border-gray-200 bg-gray-50 text-xs font-semibold text-gray-600">
-                    <th className="py-3 pl-5 pr-3">Token ID</th>
-                    <th className="py-3 px-3">Document Name</th>
-                    <th className="py-3 px-3">Instructions</th>
-                    <th className="py-3 px-3">Total</th>
+                    <th className="py-3 pl-5 pr-3">Token</th>
+                    <th className="py-3 px-3">Document</th>
+                    <th className="py-3 px-3">Print Details</th>
+                    <th className="py-3 px-3">Amount</th>
                     <th className="py-3 px-3">Status</th>
                     <th className="py-3 pl-3 pr-5 text-right">Actions</th>
                   </tr>
@@ -488,7 +494,7 @@ export function ShopOwnerView({
                           </button>
                           <div className="text-xs text-gray-500 mt-0.5 uppercase">
                             {order.fileExt}
-                            {!order.hasFile && ' • cleaned'}
+                            {!order.hasFile && ' • Printed'}
                           </div>
                         </td>
 
@@ -503,7 +509,7 @@ export function ShopOwnerView({
                         <td className="py-3.5 sm:px-3 align-top">
                           {order.status === 'placed' && (
                             <span className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-800">
-                              Order Placed
+                              New Order
                             </span>
                           )}
                           {order.status === 'printing' && (
@@ -543,7 +549,7 @@ export function ShopOwnerView({
                             </div>
                           ) : (
                             <div className="sm:text-right text-xs text-gray-500">
-                              Completed
+                              Ready for pickup
                             </div>
                           )}
                         </td>
@@ -556,16 +562,13 @@ export function ShopOwnerView({
           )}
         </section>
       ) : (
-        /* 3. PERMANENT QR SETUP & DYNAMIC PRICE LIST BUILDER */
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
-          {/* Left 2 cols: Shop Info + Dynamic Print Options + Dynamic Add-ons */}
           <div className="lg:col-span-2 space-y-5">
-            {/* Shop Identity */}
             <section className="rounded-2xl border border-gray-200 bg-white p-5 space-y-4">
               <div className="flex items-center gap-2">
                 <SlidersHorizontal className="h-4 w-4 text-gray-700" />
                 <h2 className="text-base font-semibold text-gray-900">
-                  Shop Details &amp; Pricing Setup
+                  Shop Details &amp; Pricing
                 </h2>
               </div>
 
@@ -583,7 +586,7 @@ export function ShopOwnerView({
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-gray-700 mb-1">
-                    Counter / Campus Location
+                    Shop Location
                   </label>
                   <input
                     type="text"
@@ -595,15 +598,14 @@ export function ShopOwnerView({
               </div>
             </section>
 
-            {/* Dynamic Print Options List */}
             <section className="rounded-2xl border border-gray-200 bg-white p-5 space-y-4">
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <h3 className="text-sm font-semibold text-gray-900">
-                    Print Types &amp; Per-Page Rates (₹)
+                    Print Options &amp; Rates (₹)
                   </h3>
                   <p className="text-xs text-gray-500">
-                    Add, edit, or remove print options — updates Student View live
+                    Add, edit, or remove print types — customers see updates immediately
                   </p>
                 </div>
                 <button
@@ -614,8 +616,8 @@ export function ShopOwnerView({
                       {
                         name: '',
                         description: '',
-                        singlePrice: '5',
-                        doublePrice: '4',
+                        singlePrice: '',
+                        doublePrice: '',
                       },
                     ])
                   }
@@ -640,7 +642,7 @@ export function ShopOwnerView({
                         <input
                           type="text"
                           value={opt.name}
-                          placeholder="e.g. Bond Paper B&W"
+                          placeholder="Enter print type"
                           onChange={(e) => {
                             const next = [...draftOptions];
                             next[idx] = { ...next[idx], name: e.target.value };
@@ -651,12 +653,12 @@ export function ShopOwnerView({
                       </div>
                       <div>
                         <label className="block text-[11px] font-medium text-gray-600 mb-1">
-                          Short Description
+                          Paper Note
                         </label>
                         <input
                           type="text"
                           value={opt.description}
-                          placeholder="e.g. 90 GSM executive sheet"
+                          placeholder="Short description"
                           onChange={(e) => {
                             const next = [...draftOptions];
                             next[idx] = { ...next[idx], description: e.target.value };
@@ -722,21 +724,20 @@ export function ShopOwnerView({
               </div>
             </section>
 
-            {/* Dynamic Add-ons / Extras List */}
             <section className="rounded-2xl border border-gray-200 bg-white p-5 space-y-4">
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <h3 className="text-sm font-semibold text-gray-900">
-                    Finishing &amp; Add-on Services (₹)
+                    Finishing &amp; Extras (₹)
                   </h3>
                   <p className="text-xs text-gray-500">
-                    Add or remove binding, stapling, lamination, folders
+                    Add or remove binding, stapling, lamination, or folders
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() =>
-                    setDraftAddons((prev) => [...prev, { name: '', price: '20' }])
+                    setDraftAddons((prev) => [...prev, { name: '', price: '' }])
                   }
                   className="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs font-semibold text-gray-800 hover:bg-gray-50"
                 >
@@ -747,7 +748,7 @@ export function ShopOwnerView({
 
               {draftAddons.length === 0 ? (
                 <p className="text-xs text-gray-500 py-2">
-                  No extras configured. Click "Add Extra" to offer binding or folders.
+                  No extras added. Click &quot;Add Extra&quot; to add services like binding or lamination.
                 </p>
               ) : (
                 <div className="space-y-2.5">
@@ -759,7 +760,7 @@ export function ShopOwnerView({
                       <input
                         type="text"
                         value={addon.name}
-                        placeholder="e.g. Lamination"
+                        placeholder="Service name"
                         onChange={(e) => {
                           const next = [...draftAddons];
                           next[idx] = { ...next[idx], name: e.target.value };
@@ -787,7 +788,7 @@ export function ShopOwnerView({
                         onClick={() =>
                           setDraftAddons((prev) => prev.filter((_, i) => i !== idx))
                         }
-                        aria-label={`Remove ${addon.name || 'add-on'}`}
+                        aria-label={`Remove ${addon.name || 'extra'}`}
                         className="inline-flex items-center justify-center rounded-lg border border-gray-200 bg-white p-2 text-red-600 hover:bg-red-50"
                       >
                         <Trash2 className="h-4 w-4" />
@@ -810,22 +811,21 @@ export function ShopOwnerView({
                 className="inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-xl bg-blue-700 px-5 py-3 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50"
               >
                 <Save className="h-4 w-4" />
-                <span>{savingShop ? 'Saving...' : 'Save Prices & Update Live QR'}</span>
+                <span>{savingShop ? 'Saving...' : 'Save Prices & Update QR'}</span>
               </button>
             </section>
           </div>
 
-          {/* Right Col: Permanent Single Shop QR Card */}
           <aside className="rounded-2xl border border-gray-200 bg-white p-5 space-y-4">
             <div>
               <span className="inline-flex items-center gap-1 rounded-md border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-700">
-                Permanent Counter QR
+                Counter QR Code
               </span>
               <h3 className="mt-2 text-base font-semibold text-gray-900">
                 {shop.name}
               </h3>
               <p className="text-xs text-gray-500 mt-0.5">
-                Same QR for all students. Price edits reflect automatically.
+                Customers scan this same QR code every time. Price changes update automatically.
               </p>
             </div>
 
@@ -848,7 +848,7 @@ export function ShopOwnerView({
 
             <div>
               <label className="block text-[11px] font-medium text-gray-600 mb-1">
-                QR Host URL (LAN IP or Domain)
+                Shop Address
               </label>
               <input
                 type="text"
@@ -857,7 +857,7 @@ export function ShopOwnerView({
                 className="w-full rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-xs text-gray-800 focus:border-blue-700 focus:bg-white focus:outline-none"
               />
               <p className="mt-1 text-[11px] text-gray-500 break-all">
-                Target: <span className="font-mono text-gray-700">{permanentQrUrl}</span>
+                {permanentQrUrl}
               </p>
             </div>
 
@@ -868,7 +868,7 @@ export function ShopOwnerView({
                 className="flex w-full items-center justify-center gap-2 rounded-xl bg-gray-900 py-2.5 text-xs font-semibold text-white hover:bg-black"
               >
                 <Download className="h-4 w-4" />
-                <span>Download QR Standee (PNG)</span>
+                <span>Download QR Poster (PNG)</span>
               </button>
 
               <button
@@ -877,23 +877,13 @@ export function ShopOwnerView({
                 className="flex w-full items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white py-2.5 text-xs font-semibold text-gray-700 hover:bg-gray-50"
               >
                 <Copy className="h-4 w-4" />
-                <span>{copiedLink ? 'Link Copied' : 'Copy Direct QR Link'}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={onOpenStudentQrPreview}
-                className="flex w-full items-center justify-center gap-2 rounded-xl border border-blue-200 bg-blue-50 py-2.5 text-xs font-semibold text-blue-700 hover:bg-blue-100"
-              >
-                <ExternalLink className="h-4 w-4" />
-                <span>Test Student QR Popup View</span>
+                <span>{copiedLink ? 'Copied' : 'Copy Shop Link'}</span>
               </button>
             </div>
           </aside>
         </div>
       )}
 
-      {/* Order Document Preview Modal */}
       {previewOrder && (
         <DocumentPreviewModal
           open={Boolean(previewOrder)}

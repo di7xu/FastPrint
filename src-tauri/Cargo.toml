@@ -1,0 +1,14 @@
+[package]
+name = "print-and-pickup"
+version = "0.1.0"
+description = "Print & Pickup Shop Counter App"
+authors = ["Print & Pickup"]
+edition = "2021"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+print_pickup_server = { path = "../backend" }
+tauri = { version = "2", features = ["tray-icon"] }
+tokio = { version = "1", features = ["full"] }

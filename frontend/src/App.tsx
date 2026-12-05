@@ -1,70 +1,104 @@
 import { useEffect, useState } from 'react';
-import { Loader2, Printer, QrCode, Smartphone, Store } from 'lucide-react';
+import { Loader2, Printer, QrCode } from 'lucide-react';
 import type { NetworkInfo, OrderRecord, ShopConfig } from './types';
-import { apiUrl, fetchNetworkInfo, fetchOrder, fetchOrders, fetchShop } from './services/api';
+import {
+  apiUrl,
+  fetchNetworkInfo,
+  fetchOrder,
+  fetchOrders,
+  fetchShop,
+  fetchShops,
+} from './services/api';
 import { StudentView } from './components/StudentView';
 import { ShopOwnerView } from './components/ShopOwnerView';
+import { ShopSetupWizard } from './components/ShopSetupWizard';
 
-const DEFAULT_SHOP_SLUG = 'central-library-xerox';
+type AppRoute =
+  | { kind: 'student'; shopSlug: string }
+  | { kind: 'owner'; shopSlug?: string }
+  | { kind: 'qr_prompt' };
 
-function parseRoute(): { mode: 'student' | 'owner'; shopSlug: string; isQrEntry: boolean } {
+function isDesktopApp(): boolean {
+  return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+}
+
+function resolveRoute(): AppRoute {
   const path = window.location.pathname;
   if (path.startsWith('/s/')) {
-    const slug = decodeURIComponent(path.slice(3).split('/')[0] || DEFAULT_SHOP_SLUG);
-    return { mode: 'student', shopSlug: slug, isQrEntry: true };
+    const slug = decodeURIComponent(path.slice(3).split('/')[0] || '');
+    if (slug) {
+      return { kind: 'student', shopSlug: slug };
+    }
   }
-  if (path.startsWith('/owner')) {
-    return { mode: 'owner', shopSlug: DEFAULT_SHOP_SLUG, isQrEntry: false };
+  if (path.startsWith('/owner') || isDesktopApp()) {
+    return { kind: 'owner' };
   }
-  return { mode: 'student', shopSlug: DEFAULT_SHOP_SLUG, isQrEntry: false };
+  return { kind: 'qr_prompt' };
 }
 
 export default function App() {
-  const initialRoute = parseRoute();
-  const [viewMode, setViewMode] = useState<'student' | 'owner'>(initialRoute.mode);
-  const [shopSlug] = useState<string>(initialRoute.shopSlug);
-  const [qrEntryFlag, setQrEntryFlag] = useState<boolean>(initialRoute.isQrEntry);
-
+  const [route] = useState<AppRoute>(resolveRoute);
   const [shop, setShop] = useState<ShopConfig | null>(null);
+  const [needsSetup, setNeedsSetup] = useState(false);
   const [orders, setOrders] = useState<OrderRecord[]>([]);
   const [networkInfo, setNetworkInfo] = useState<NetworkInfo | null>(null);
   const [activeStudentOrder, setActiveStudentOrder] = useState<OrderRecord | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(route.kind !== 'qr_prompt');
   const [loadError, setLoadError] = useState<string | null>(null);
 
-  // Load initial shop config, orders, and persisted student ticket
   useEffect(() => {
+    if (route.kind === 'qr_prompt') return;
     let cancelled = false;
 
     async function loadInitial() {
       setLoading(true);
       setLoadError(null);
       try {
-        const [shopData, ordersData, netData] = await Promise.all([
-          fetchShop(shopSlug),
-          fetchOrders(shopSlug),
-          fetchNetworkInfo().catch(() => null),
-        ]);
-        if (cancelled) return;
-        setShop(shopData);
-        setOrders(ordersData);
-        setNetworkInfo(netData);
+        if (route.kind === 'student') {
+          const shopData = await fetchShop(route.shopSlug);
+          if (cancelled) return;
+          setShop(shopData);
 
-        const savedOrderId = sessionStorage.getItem(`pp_active_order_${shopSlug}`);
-        if (savedOrderId) {
-          try {
-            const ticket = await fetchOrder(savedOrderId);
-            if (!cancelled) {
-              setActiveStudentOrder(ticket);
+          const savedOrderId = sessionStorage.getItem(
+            `pp_active_order_${route.shopSlug}`
+          );
+          if (savedOrderId) {
+            try {
+              const ticket = await fetchOrder(savedOrderId);
+              if (!cancelled) {
+                setActiveStudentOrder(ticket);
+              }
+            } catch {
+              sessionStorage.removeItem(`pp_active_order_${route.shopSlug}`);
             }
-          } catch {
-            sessionStorage.removeItem(`pp_active_order_${shopSlug}`);
+          }
+        } else {
+          const [shopsList, netData] = await Promise.all([
+            fetchShops(),
+            fetchNetworkInfo().catch(() => null),
+          ]);
+          if (cancelled) return;
+          setNetworkInfo(netData);
+
+          if (shopsList.length === 0) {
+            setNeedsSetup(true);
+            setShop(null);
+          } else {
+            const active = shopsList[0];
+            setShop(active);
+            setNeedsSetup(false);
+            const ordersData = await fetchOrders(active.slug);
+            if (!cancelled) {
+              setOrders(ordersData);
+            }
           }
         }
       } catch (err) {
         if (!cancelled) {
           setLoadError(
-            err instanceof Error ? err.message : 'Unable to connect to Print & Pickup server'
+            err instanceof Error
+              ? err.message
+              : 'Unable to connect right now. Please try again.'
           );
         }
       } finally {
@@ -78,18 +112,20 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [shopSlug]);
+  }, [route]);
 
-  // Real-time SSE sync between Student Phone & Shop Owner POS
+  // Live updates via SSE once active shop is loaded
   useEffect(() => {
-    const source = new EventSource(apiUrl(`/api/events/${encodeURIComponent(shopSlug)}`));
+    if (!shop?.slug) return;
+    const slug = shop.slug;
+    const source = new EventSource(apiUrl(`/api/events/${encodeURIComponent(slug)}`));
 
     source.addEventListener('shop_updated', (ev) => {
       try {
         const updatedShop = JSON.parse((ev as MessageEvent).data) as ShopConfig;
         setShop(updatedShop);
       } catch {
-        // ignore malformed event
+        // ignore malformed payload
       }
     });
 
@@ -101,7 +137,7 @@ export default function App() {
           return [created, ...prev];
         });
       } catch {
-        // ignore malformed event
+        // ignore malformed payload
       }
     });
 
@@ -115,33 +151,50 @@ export default function App() {
           prev && prev.id === updated.id ? updated : prev
         );
       } catch {
-        // ignore malformed event
+        // ignore malformed payload
       }
     });
 
     return () => {
       source.close();
     };
-  }, [shopSlug]);
+  }, [shop?.slug]);
 
-  const switchMode = (nextMode: 'student' | 'owner', triggerQrPopup = false) => {
-    setQrEntryFlag(triggerQrPopup);
-    setViewMode(nextMode);
-    const targetPath =
-      nextMode === 'owner'
-        ? '/owner'
-        : triggerQrPopup
-          ? `/s/${encodeURIComponent(shopSlug)}`
-          : '/';
-    window.history.replaceState(null, '', targetPath);
-  };
+  if (route.kind === 'qr_prompt') {
+    return (
+      <div className="min-h-dvh flex items-center justify-center bg-gray-50 px-4">
+        <div className="w-full max-w-sm rounded-2xl border border-gray-200 bg-white p-6 text-center space-y-3">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-blue-700 text-white">
+            <QrCode className="h-6 w-6" />
+          </div>
+          <h1 className="text-lg font-semibold text-gray-900">Print &amp; Pickup</h1>
+          <p className="text-sm text-gray-600">
+            Scan a print shop&apos;s counter QR code with your phone camera to upload your
+            document and get a pickup token.
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   if (loading) {
     return (
       <div className="min-h-dvh flex flex-col items-center justify-center gap-3 bg-gray-50 px-4">
         <Loader2 className="h-7 w-7 animate-spin text-blue-700" />
-        <p className="text-sm font-medium text-gray-600">Loading Print &amp; Pickup...</p>
+        <p className="text-sm font-medium text-gray-600">Opening Print &amp; Pickup...</p>
       </div>
+    );
+  }
+
+  if (route.kind === 'owner' && needsSetup) {
+    return (
+      <ShopSetupWizard
+        onCompleted={(createdShop) => {
+          setShop(createdShop);
+          setNeedsSetup(false);
+          setOrders([]);
+        }}
+      />
     );
   }
 
@@ -153,97 +206,45 @@ export default function App() {
           {loadError || 'Shop not found'}
         </h1>
         <p className="text-xs text-gray-500 max-w-sm">
-          Ensure the Print &amp; Pickup Rust backend server is running.
+          Please check the shop QR code and try scanning again.
         </p>
+      </div>
+    );
+  }
+
+  if (route.kind === 'student') {
+    return (
+      <div className="min-h-dvh bg-gray-50">
+        <StudentView
+          shop={shop}
+          activeOrder={activeStudentOrder}
+          qrEntryMode={true}
+          onOrderCreated={(order) => {
+            sessionStorage.setItem(`pp_active_order_${shop.slug}`, order.id);
+            setActiveStudentOrder(order);
+          }}
+          onResetOrder={() => {
+            sessionStorage.removeItem(`pp_active_order_${shop.slug}`);
+            setActiveStudentOrder(null);
+          }}
+        />
       </div>
     );
   }
 
   return (
     <div className="min-h-dvh bg-gray-50">
-      {/* Top Switcher Bar (Hidden when opened via direct QR scan unless user wants to switch) */}
-      <nav
-        aria-label="View Switcher"
-        className="sticky top-0 z-30 border-b border-gray-200 bg-white/95 backdrop-blur-xs"
-      >
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-3 py-2 sm:px-4">
-          <div className="flex items-center gap-2 min-w-0">
-            <span className="text-xs font-semibold text-gray-900 truncate">
-              Print &amp; Pickup
-            </span>
-            {qrEntryFlag && viewMode === 'student' && (
-              <span className="hidden sm:inline-flex items-center gap-1 rounded-md border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-medium text-blue-700">
-                <QrCode className="h-3 w-3" />
-                QR Session
-              </span>
-            )}
-          </div>
-
-          <div className="inline-flex rounded-xl border border-gray-200 bg-gray-100 p-0.5">
-            <button
-              type="button"
-              onClick={() => switchMode('student', false)}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
-                viewMode === 'student'
-                  ? 'bg-white text-gray-900 shadow-xs'
-                  : 'text-gray-600 hover:text-gray-900'
-              }`}
-            >
-              <Smartphone className="h-3.5 w-3.5" />
-              <span>Student View</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => switchMode('owner', false)}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
-                viewMode === 'owner'
-                  ? 'bg-white text-gray-900 shadow-xs'
-                  : 'text-gray-600 hover:text-gray-900'
-              }`}
-            >
-              <Store className="h-3.5 w-3.5" />
-              <span>Shop Owner POS</span>
-            </button>
-          </div>
-        </div>
-      </nav>
-
-      {/* Main Content */}
-      {viewMode === 'student' ? (
-        <StudentView
-          key={qrEntryFlag ? 'qr-session' : 'std-session'}
-          shop={shop}
-          activeOrder={activeStudentOrder}
-          qrEntryMode={qrEntryFlag}
-          onOrderCreated={(order) => {
-            sessionStorage.setItem(`pp_active_order_${shopSlug}`, order.id);
-            setActiveStudentOrder(order);
-            setOrders((prev) =>
-              prev.some((o) => o.id === order.id) ? prev : [order, ...prev]
-            );
-          }}
-          onResetOrder={() => {
-            sessionStorage.removeItem(`pp_active_order_${shopSlug}`);
-            setActiveStudentOrder(null);
-          }}
-        />
-      ) : (
-        <ShopOwnerView
-          shop={shop}
-          orders={orders}
-          networkInfo={networkInfo}
-          onShopUpdated={(updated) => setShop(updated)}
-          onOrderUpdated={(updated) => {
-            setOrders((prev) =>
-              prev.map((o) => (o.id === updated.id ? updated : o))
-            );
-            setActiveStudentOrder((prev) =>
-              prev && prev.id === updated.id ? updated : prev
-            );
-          }}
-          onOpenStudentQrPreview={() => switchMode('student', true)}
-        />
-      )}
+      <ShopOwnerView
+        shop={shop}
+        orders={orders}
+        networkInfo={networkInfo}
+        onShopUpdated={(updated) => setShop(updated)}
+        onOrderUpdated={(updated) =>
+          setOrders((prev) =>
+            prev.map((o) => (o.id === updated.id ? updated : o))
+          )
+        }
+      />
     </div>
   );
 }

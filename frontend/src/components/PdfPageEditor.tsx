@@ -160,9 +160,9 @@ export function PdfPageEditor({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <p className="text-sm font-semibold text-gray-900">
-            PDF Page Engine{' '}
+            Select Pages{' '}
             <span className="font-normal text-gray-500 tabular-nums">
-              ({editState.keptPages.length} of {editState.totalPages} pages selected)
+              ({editState.keptPages.length} of {editState.totalPages} selected)
             </span>
           </p>
           <p className="text-xs text-gray-500">
