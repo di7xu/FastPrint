@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Print & Pickup",
+  "productName": "Print and Pickup",
   "version": "0.1.0",
   "identifier": "com.fastprint.desktop",
   "build": {
@@ -15,7 +15,9 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis"],
+    "publisher": "FastPrint",
+    "shortDescription": "Campus QR print queue and shop counter app",
+    "targets": ["msi"],
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
