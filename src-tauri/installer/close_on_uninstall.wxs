@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Fragment>
+    <CustomAction Id="CloseRunningApp"
+                  Directory="INSTALLDIR"
+                  ExeCommand="taskkill.exe /F /IM print-and-pickup.exe"
+                  Execute="immediate"
+                  Return="ignore" />
+
+    <InstallExecuteSequence>
+      <Custom Action="CloseRunningApp" Before="InstallValidate">Installed</Custom>
+    </InstallExecuteSequence>
+
+    <ComponentGroup Id="CleanUninstallComponents">
+      <Component Id="CleanUninstallMarker"
+                 Directory="INSTALLDIR"
+                 Guid="8f6e1c4a-9b34-4c68-9e77-2d41a8b12345">
+        <RegistryValue Root="HKCU"
+                       Key="Software\FastPrint\Print and Pickup"
+                       Name="CleanUninstall"
+                       Type="integer"
+                       Value="1"
+                       KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+  </Fragment>
+</Wix>

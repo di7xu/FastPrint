@@ -18,6 +18,16 @@
     "publisher": "FastPrint",
     "shortDescription": "Campus QR print queue and shop counter app",
     "targets": ["msi"],
+    "windows": {
+      "wix": {
+        "fragmentPaths": [
+          "./installer/close_on_uninstall.wxs"
+        ],
+        "componentGroupRefs": [
+          "CleanUninstallComponents"
+        ]
+      }
+    },
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
