@@ -11,15 +11,18 @@ import {
   RefreshCw,
   Save,
   SlidersHorizontal,
+  Sparkles,
   Trash2,
 } from 'lucide-react';
 import type {
   NetworkInfo,
   OrderRecord,
   ShopConfig,
+  UpdateCheckResult,
   WindowsPrinter,
 } from '../types';
 import {
+  checkAppUpdate,
   fetchPrinters,
   getOrderFileUrl,
   updateOrderStatus,
@@ -28,6 +31,7 @@ import {
 import { formatInr, formatTimeAgo } from '../utils/formatters';
 import { DocumentPreviewModal } from './DocumentPreviewModal';
 import { PrintSettingsModal } from './PrintSettingsModal';
+import { UpdateModal } from './UpdateModal';
 
 interface ShopOwnerViewProps {
   shop: ShopConfig;
@@ -69,6 +73,14 @@ export function ShopOwnerView({
   const [defaultPrinter, setDefaultPrinter] = useState<string>(
     () => localStorage.getItem('fp_default_printer') || ''
   );
+  const [updateStatus, setUpdateStatus] = useState<UpdateCheckResult | null>(null);
+  const [showUpdateModal, setShowUpdateModal] = useState(false);
+
+  useEffect(() => {
+    checkAppUpdate()
+      .then((res) => setUpdateStatus(res))
+      .catch(() => {});
+  }, []);
 
   const [draftName, setDraftName] = useState(shop.name);
   const [draftLocation, setDraftLocation] = useState(shop.location);
@@ -315,6 +327,23 @@ export function ShopOwnerView({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => setShowUpdateModal(true)}
+            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${
+              updateStatus?.updateAvailable
+                ? 'border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100'
+                : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50'
+            }`}
+          >
+            <Sparkles className="h-3.5 w-3.5 text-teal-700" />
+            <span>
+              {updateStatus?.updateAvailable
+                ? `Update Ready (v${updateStatus.latestVersion})`
+                : `v${updateStatus?.currentVersion || '0.1.0'}`}
+            </span>
+          </button>
+
           <button
             type="button"
             onClick={() => void toggleOnlineStatus()}
@@ -969,6 +998,14 @@ export function ShopOwnerView({
           setToast(msg);
         }}
       />
+
+      {showUpdateModal && (
+        <UpdateModal
+          initialStatus={updateStatus}
+          onStatusChange={setUpdateStatus}
+          onClose={() => setShowUpdateModal(false)}
+        />
+      )}
     </div>
   );
 }

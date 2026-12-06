@@ -3,6 +3,7 @@ pub mod pdf;
 pub mod printer;
 pub mod routes;
 pub mod storage;
+pub mod updater;
 
 use axum::extract::DefaultBodyLimit;
 use axum::http::{HeaderValue, Method};
@@ -10,9 +11,9 @@ use axum::routing::{get, patch, post};
 use axum::Router;
 use db::Database;
 use routes::{
-    create_order, get_order, get_shop, health, list_orders, list_printers, list_shops,
-    network_info, print_order, sse_events, stream_order_file, update_order_status, update_shop,
-    AppState,
+    check_app_update, create_order, download_app_update, get_order, get_shop, health,
+    install_app_update, list_orders, list_printers, list_shops, network_info, print_order,
+    sse_events, stream_order_file, update_order_status, update_shop, AppState,
 };
 use std::net::SocketAddr;
 use std::path::PathBuf;
@@ -42,6 +43,7 @@ pub async fn start_server(
         storage,
         events_tx,
         port,
+        data_dir,
     });
 
     let cors = build_cors_layer();
@@ -61,6 +63,9 @@ pub async fn start_server(
         .route("/api/printers", get(list_printers))
         .route("/api/files/{id}", get(stream_order_file))
         .route("/api/events/{slug}", get(sse_events))
+        .route("/api/app/update-check", get(check_app_update))
+        .route("/api/app/download-update", post(download_app_update))
+        .route("/api/app/install-update", post(install_app_update))
         .layer(DefaultBodyLimit::max(100 * 1024 * 1024))
         .layer(cors)
         .with_state(state);

@@ -1,0 +1,32 @@
+{
+  "latestVersion": "0.1.0",
+  "channel": "stable",
+  "generatedAt": "2026-12-06T06:45:00.000Z",
+  "announcement": {
+    "enabled": true,
+    "badge": "Windows 10 & 11",
+    "text": "Print & Pickup v0.1.0 Windows setup is ready — scan QR to collect orders and print straight from your counter."
+  },
+  "releases": [
+    {
+      "version": "0.1.0",
+      "title": "Counter Launch + Direct Printing + Password PDF Unlock",
+      "channel": "stable",
+      "summary": "Complete Windows counter app with permanent desk QR customer ordering, direct multi-printer control, phone-side locked PDF unlocking, and clean Windows install & uninstall.",
+      "highlights": [
+        "Official Windows installer listed cleanly in Windows Settings > Apps with smooth one-click uninstall",
+        "Permanent shop QR code so customers send PDF or Word files straight from their phone browser",
+        "Phone-side page trimmer, rotation, and password-protected PDF unlocking before upload",
+        "Direct Windows printer selector with Single/Double-Sided, B&W/Color, Copies, and Page Range presets",
+        "Built-in Software Update button inside the counter app to install future versions effortlessly"
+      ],
+      "installerFilename": "Print and Pickup_0.1.0_x64_en-US.msi",
+      "downloadUrl": "/downloads/Print%20and%20Pickup_0.1.0_x64_en-US.msi",
+      "fileSizeBytes": 16773120,
+      "sha256": "530CFDD1C52C826AACE5128531DBEEA4D2A576202C5969CEF82275C60F83D5B3",
+      "mandatory": false,
+      "isPublished": true,
+      "publishedAt": "2026-12-06T06:45:00.000Z"
+    }
+  ]
+}

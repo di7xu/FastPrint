@@ -1,9 +1,11 @@
 import type {
+  DownloadUpdateResult,
   NetworkInfo,
   OrderRecord,
   OrderStatus,
   PrintJobPayload,
   ShopConfig,
+  UpdateCheckResult,
   WindowsPrinter,
 } from '../types';
 
@@ -162,5 +164,32 @@ export async function sendOrderToPrinter(
     body: JSON.stringify(payload),
   });
   return handleJson<{ order: OrderRecord; message: string }>(res);
+}
+
+export async function checkAppUpdate(): Promise<UpdateCheckResult> {
+  const res = await fetch(apiUrl('/api/app/update-check'));
+  return handleJson<UpdateCheckResult>(res);
+}
+
+export async function downloadAppUpdate(params: {
+  downloadUrl: string;
+  installerFilename: string;
+  sha256: string;
+}): Promise<DownloadUpdateResult> {
+  const res = await fetch(apiUrl('/api/app/download-update'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(params),
+  });
+  return handleJson<DownloadUpdateResult>(res);
+}
+
+export async function installAppUpdate(filePath: string): Promise<{ started: boolean; message: string }> {
+  const res = await fetch(apiUrl('/api/app/install-update'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ filePath }),
+  });
+  return handleJson<{ started: boolean; message: string }>(res);
 }
 

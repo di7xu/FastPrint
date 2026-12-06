@@ -74,3 +74,33 @@ export interface PrintJobPayload {
   useSystemDialog?: boolean;
 }
 
+export interface ReleaseInfo {
+  version: string;
+  title: string;
+  channel: string;
+  summary: string;
+  highlights: string[];
+  installerFilename: string;
+  downloadUrl: string;
+  fileSizeBytes: number;
+  sha256: string;
+  mandatory: boolean;
+  publishedAt: string;
+}
+
+export interface UpdateCheckResult {
+  currentVersion: string;
+  latestVersion: string;
+  updateAvailable: boolean;
+  release: ReleaseInfo | null;
+  checkedSource: string;
+  offlineNotice: string | null;
+}
+
+export interface DownloadUpdateResult {
+  filePath: string;
+  fileName: string;
+  sizeBytes: number;
+  verifiedSha256: string;
+}
+

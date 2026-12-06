@@ -2,6 +2,9 @@ use crate::db::{Database, NewOrderInput, OrderRecord, ShopConfig, UpdateShopPayl
 use crate::pdf::count_pdf_pages;
 use crate::printer::{list_windows_printers, print_file_to_windows_printer, PrintJobOptions};
 use crate::storage::FileStorage;
+use crate::updater::{
+    check_for_updates, download_and_verify_installer, launch_msi_installer,
+};
 use axum::extract::{Multipart, Path, State};
 use axum::http::{header, HeaderValue, StatusCode};
 use axum::response::sse::{Event, KeepAlive, Sse};
@@ -24,6 +27,7 @@ pub struct AppState {
     pub storage: FileStorage,
     pub events_tx: broadcast::Sender<SseMessage>,
     pub port: u16,
+    pub data_dir: std::path::PathBuf,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -448,6 +452,60 @@ pub async fn sse_events(
     });
 
     Sse::new(stream).keep_alive(KeepAlive::default())
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DownloadUpdatePayload {
+    pub download_url: String,
+    pub installer_filename: String,
+    #[serde(default)]
+    pub sha256: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InstallUpdatePayload {
+    pub file_path: String,
+}
+
+pub async fn check_app_update() -> Response {
+    let result = check_for_updates().await;
+    Json(result).into_response()
+}
+
+pub async fn download_app_update(
+    State(state): State<Arc<AppState>>,
+    Json(payload): Json<DownloadUpdatePayload>,
+) -> Response {
+    if payload.download_url.trim().is_empty() {
+        return json_error(StatusCode::BAD_REQUEST, "Installer source is missing");
+    }
+    match download_and_verify_installer(
+        &state.data_dir,
+        payload.download_url.trim(),
+        payload.installer_filename.trim(),
+        &payload.sha256,
+    )
+    .await
+    {
+        Ok(res) => Json(res).into_response(),
+        Err(err) => json_error(StatusCode::BAD_GATEWAY, err),
+    }
+}
+
+pub async fn install_app_update(
+    State(state): State<Arc<AppState>>,
+    Json(payload): Json<InstallUpdatePayload>,
+) -> Response {
+    match launch_msi_installer(&state.data_dir, payload.file_path.trim()) {
+        Ok(()) => Json(serde_json::json!({
+            "started": true,
+            "message": "Windows update setup started."
+        }))
+        .into_response(),
+        Err(err) => json_error(StatusCode::BAD_REQUEST, err),
+    }
 }
 
 fn broadcast_shop_update(tx: &broadcast::Sender<SseMessage>, shop: &ShopConfig) {

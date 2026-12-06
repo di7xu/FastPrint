@@ -2,6 +2,8 @@
 node_modules/
 frontend/node_modules/
 frontend/dist/
+website/node_modules/
+website/dist/
 backend/target/
 src-tauri/target/
 src-tauri/gen/
@@ -24,6 +26,9 @@ uploads/
 backend/.env
 frontend/.env
 frontend/.env.local
+website/.env
+website/.env.local
+*.msi
 
 # Platform / OS / Logs
 .vercel/

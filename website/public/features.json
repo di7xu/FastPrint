@@ -1,0 +1,79 @@
+[
+  {
+    "id": "permanent-shop-qr",
+    "title": "Permanent Counter QR Standee",
+    "category": "mobile-qr",
+    "status": "live",
+    "summary": "Print your shop QR once and stick it on the counter. Pricing rules, open/closed status, and binding add-ons update live without ever reprinting the QR.",
+    "specs": [
+      "Customers only see the upload screen — shop controls stay private",
+      "Students order straight from their mobile browser with no app download",
+      "Instant sequential counter tokens (#A-101, #A-102) keep lines organized"
+    ],
+    "sortOrder": 1
+  },
+  {
+    "id": "pdf-unlock-editor",
+    "title": "Password PDF Unlock & Page Trimmer",
+    "category": "security",
+    "status": "live",
+    "summary": "Students unlock password-protected bank or exam PDFs directly on their phone and delete unwanted pages before sending files to your counter.",
+    "specs": [
+      "Protected PDFs unlock smoothly on the customer's phone before upload",
+      "Delete blank pages, select custom ranges, and fix sideways orientation",
+      "Clear preview for both PDF and Word (.docx) documents"
+    ],
+    "sortOrder": 2
+  },
+  {
+    "id": "direct-windows-print",
+    "title": "Direct Multi-Printer Windows Printing",
+    "category": "printing",
+    "status": "live",
+    "summary": "Pick any connected USB or network printer once and print directly from your queue with Double-Sided, B&W/Color, Copies, and Page Range presets.",
+    "specs": [
+      "Detects all Windows printers automatically without extra setup",
+      "Fast direct printing without repetitive print-window clicks",
+      "Remembers your main counter printer automatically"
+    ],
+    "sortOrder": 3
+  },
+  {
+    "id": "low-ram-rust-core",
+    "title": "Fast & Lightweight Windows Counter App",
+    "category": "desktop",
+    "status": "live",
+    "summary": "Built into a compact 16 MB Windows program that starts quickly and runs smoothly even on everyday 4 GB shop counter computers.",
+    "specs": [
+      "Automatic PDF page counting prevents pricing mistakes",
+      "Supports big multi-page project PDFs effortlessly",
+      "Auto-deletes finished customer documents after Ready for Pickup"
+    ],
+    "sortOrder": 4
+  },
+  {
+    "id": "air-update-system",
+    "title": "One-Click In-App Software Updates",
+    "category": "updates",
+    "status": "live",
+    "summary": "Receive new feature releases straight inside your Print & Pickup counter app — check updates, download safely, and upgrade cleanly in seconds.",
+    "specs": [
+      "Instant release alerts inside your desktop app header",
+      "Verifies downloaded installer integrity automatically before setup",
+      "Clean upgrades without losing your shop rates or counter QR"
+    ],
+    "sortOrder": 5
+  },
+  {
+    "id": "upi-slip-verify",
+    "title": "Prepaid Bulk Order Confirmation",
+    "category": "mobile-qr",
+    "status": "planned",
+    "summary": "Optional counter UPI confirmation check for large print batches over 50 pages.",
+    "specs": [
+      "Adjustable page threshold set by the shopkeeper",
+      "Zero commission fee direct shop UPI collection"
+    ],
+    "sortOrder": 6
+  }
+]
