@@ -21,18 +21,36 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
 
   try {
     if (type === 'LOAD_PDF') {
-      const pdfDoc = await PDFDocument.load(payload.buffer, {
-        ignoreEncryption: true,
-        updateMetadata: false,
-      });
-      const pageCount = pdfDoc.getPageCount();
-      self.postMessage({ id, success: true, payload: { pageCount } });
+      try {
+        const pdfDoc = await PDFDocument.load(payload.buffer, {
+          ignoreEncryption: false,
+          updateMetadata: false,
+        });
+        const pageCount = pdfDoc.getPageCount();
+        self.postMessage({
+          id,
+          success: true,
+          payload: { pageCount, isEncrypted: false },
+        });
+      } catch (loadErr) {
+        const msg =
+          loadErr instanceof Error ? loadErr.message.toLowerCase() : '';
+        if (msg.includes('encrypt') || msg.includes('password')) {
+          self.postMessage({
+            id,
+            success: true,
+            payload: { pageCount: 0, isEncrypted: true },
+          });
+          return;
+        }
+        throw loadErr;
+      }
       return;
     }
 
     if (type === 'EXPORT_EDITED_PDF') {
       const srcDoc = await PDFDocument.load(payload.buffer, {
-        ignoreEncryption: true,
+        ignoreEncryption: false,
         updateMetadata: false,
       });
       const totalPages = srcDoc.getPageCount();

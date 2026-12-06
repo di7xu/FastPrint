@@ -63,15 +63,18 @@ class PdfEngineClient {
     });
   }
 
-  async loadPdf(fileBytes: ArrayBuffer): Promise<number> {
+  async loadPdf(fileBytes: ArrayBuffer): Promise<{ pageCount: number; isEncrypted: boolean }> {
     const copy = fileBytes.slice(0);
-    const res = await this.call<{ pageCount: number }>(
+    const res = await this.call<{ pageCount: number; isEncrypted: boolean }>(
       'LOAD_PDF',
       { buffer: copy },
       [copy],
       12000
     );
-    return Math.max(1, res.pageCount);
+    return {
+      pageCount: res.isEncrypted ? 0 : Math.max(1, res.pageCount),
+      isEncrypted: Boolean(res.isEncrypted),
+    };
   }
 
   async exportEditedPdf(

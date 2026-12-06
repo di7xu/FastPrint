@@ -3,8 +3,11 @@ import {
   Check,
   CheckCircle2,
   Clock,
+  Eye,
+  EyeOff,
   FileText,
   Loader2,
+  Lock,
   MapPin,
   Minus,
   Plus,
@@ -18,6 +21,10 @@ import type { OrderRecord, ShopConfig } from '../types';
 import { createOrderWithFile, fetchOrder } from '../services/api';
 import { pdfEngine } from '../services/pdfEngine';
 import { formatBytes, formatInr } from '../utils/formatters';
+import {
+  PdfPasswordError,
+  unlockPdfToPrintableFile,
+} from '../utils/pdfUnlock';
 import { DocxPreviewBox } from './DocxPreviewBox';
 import { DocumentPreviewModal } from './DocumentPreviewModal';
 import { PdfPageEditor, type PdfEditState } from './PdfPageEditor';
@@ -54,6 +61,17 @@ export function StudentView({
   const [docxPageCount, setDocxPageCount] = useState(1);
   const [analyzingFile, setAnalyzingFile] = useState(false);
   const [fileError, setFileError] = useState<string | null>(null);
+
+  // Password-protected PDF unlock state (stays strictly on student's phone)
+  const [lockedPdf, setLockedPdf] = useState<{
+    file: File;
+    bytes: ArrayBuffer;
+  } | null>(null);
+  const [pdfPassword, setPdfPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [unlocking, setUnlocking] = useState(false);
+  const [unlockStatus, setUnlockStatus] = useState<string | null>(null);
+  const [unlockError, setUnlockError] = useState<string | null>(null);
 
   // Dynamic print options from Shop Owner
   const [selectedOptionId, setSelectedOptionId] = useState<string>(
@@ -124,6 +142,9 @@ export function StudentView({
   const handleFileChosen = async (file: File) => {
     setFileError(null);
     setSubmitError(null);
+    setLockedPdf(null);
+    setPdfPassword('');
+    setUnlockError(null);
     const lower = file.name.toLowerCase();
     const isPdf = lower.endsWith('.pdf');
     const isDocx = lower.endsWith('.docx');
@@ -139,13 +160,40 @@ export function StudentView({
     try {
       if (isPdf) {
         const buffer = await file.arrayBuffer();
-        const count = await pdfEngine.loadPdf(buffer);
+        const { pageCount, isEncrypted } = await pdfEngine.loadPdf(buffer);
+
+        if (isEncrypted) {
+          // Try opening with empty password first (owner-locked / print-restricted PDFs)
+          try {
+            const unlocked = await unlockPdfToPrintableFile({
+              bytes: buffer,
+              fileName: file.name,
+              password: '',
+            });
+            setSelectedFile(unlocked.file);
+            setFileExt('pdf');
+            setRawPdfBytes(unlocked.bytes);
+            setPdfEditState({
+              totalPages: unlocked.pageCount,
+              keptPages: Array.from({ length: unlocked.pageCount }, (_, i) => i),
+              rotations: {},
+            });
+            return;
+          } catch (unlockErr) {
+            if (unlockErr instanceof PdfPasswordError) {
+              setLockedPdf({ file, bytes: buffer });
+              return;
+            }
+            throw unlockErr;
+          }
+        }
+
         setSelectedFile(file);
         setFileExt('pdf');
         setRawPdfBytes(buffer);
         setPdfEditState({
-          totalPages: count,
-          keptPages: Array.from({ length: count }, (_, i) => i),
+          totalPages: pageCount,
+          keptPages: Array.from({ length: pageCount }, (_, i) => i),
           rotations: {},
         });
       } else {
@@ -163,6 +211,47 @@ export function StudentView({
       setRawPdfBytes(null);
     } finally {
       setAnalyzingFile(false);
+    }
+  };
+
+  const handleUnlockLockedPdf = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!lockedPdf) return;
+    if (!pdfPassword) {
+      setUnlockError('Please enter the PDF password.');
+      return;
+    }
+
+    setUnlocking(true);
+    setUnlockError(null);
+    setUnlockStatus('Checking password...');
+
+    try {
+      const unlocked = await unlockPdfToPrintableFile({
+        bytes: lockedPdf.bytes,
+        fileName: lockedPdf.file.name,
+        password: pdfPassword,
+        onProgress: (cur, total) => {
+          setUnlockStatus(`Preparing page ${cur} of ${total} for print...`);
+        },
+      });
+      setLockedPdf(null);
+      setPdfPassword('');
+      setSelectedFile(unlocked.file);
+      setFileExt('pdf');
+      setRawPdfBytes(unlocked.bytes);
+      setPdfEditState({
+        totalPages: unlocked.pageCount,
+        keptPages: Array.from({ length: unlocked.pageCount }, (_, i) => i),
+        rotations: {},
+      });
+    } catch (err) {
+      setUnlockError(
+        err instanceof Error ? err.message : 'Unable to unlock this PDF.'
+      );
+    } finally {
+      setUnlocking(false);
+      setUnlockStatus(null);
     }
   };
 
@@ -446,7 +535,91 @@ export function StudentView({
           }}
         />
 
-        {!selectedFile ? (
+        {lockedPdf ? (
+          <section className="rounded-2xl border border-gray-200 bg-white p-5 space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-700 border border-amber-200">
+                  <Lock className="h-5 w-5" />
+                </div>
+                <div className="min-w-0">
+                  <h2 className="text-base font-semibold text-gray-900">
+                    Password-Protected PDF
+                  </h2>
+                  <p className="text-xs text-gray-500 truncate">
+                    {lockedPdf.file.name}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setLockedPdf(null);
+                  setPdfPassword('');
+                  setUnlockError(null);
+                }}
+                aria-label="Cancel locked PDF"
+                className="rounded-lg border border-gray-200 p-2 text-gray-500 hover:bg-gray-100"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <p className="text-xs text-gray-600">
+              Enter the password to unlock this PDF for printing. Your password
+              stays on your phone and is never shared with the shop.
+            </p>
+
+            <form
+              onSubmit={(e) => void handleUnlockLockedPdf(e)}
+              className="space-y-3"
+            >
+              <div className="relative">
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  value={pdfPassword}
+                  onChange={(e) => setPdfPassword(e.target.value)}
+                  placeholder="Enter PDF password"
+                  autoFocus
+                  className="w-full rounded-xl border border-gray-200 bg-gray-50 pl-3.5 pr-12 py-3 text-base text-gray-900 placeholder:text-gray-400 focus:border-blue-700 focus:bg-white focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((s) => !s)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-2 text-gray-500 hover:bg-gray-200"
+                >
+                  {showPassword ? (
+                    <EyeOff className="h-4 w-4" />
+                  ) : (
+                    <Eye className="h-4 w-4" />
+                  )}
+                </button>
+              </div>
+
+              {unlockError && (
+                <p className="rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">
+                  {unlockError}
+                </p>
+              )}
+
+              <button
+                type="submit"
+                disabled={unlocking}
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-blue-700 py-3.5 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50"
+              >
+                {unlocking ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <span>{unlockStatus || 'Unlocking...'}</span>
+                  </>
+                ) : (
+                  <span>Unlock PDF for Printing</span>
+                )}
+              </button>
+            </form>
+          </section>
+        ) : !selectedFile ? (
           <section className="rounded-2xl border border-gray-200 bg-white p-4 space-y-3">
             <button
               type="button"
