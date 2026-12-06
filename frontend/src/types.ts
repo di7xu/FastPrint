@@ -54,3 +54,23 @@ export interface NetworkInfo {
   lanIp: string | null;
   port: number;
 }
+
+export interface WindowsPrinter {
+  name: string;
+  driverName: string;
+  portName: string;
+  isDefault: boolean;
+  isOffline: boolean;
+}
+
+export interface PrintJobPayload {
+  printerName: string;
+  copies: number;
+  sides: 'single' | 'double';
+  colorMode: 'bw' | 'color';
+  paperSize: 'A4' | 'Letter' | 'Legal';
+  fitToPage: boolean;
+  pageRange?: string;
+  useSystemDialog?: boolean;
+}
+

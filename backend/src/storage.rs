@@ -1,7 +1,10 @@
 use axum::body::Body;
+use futures::StreamExt;
 use reqwest::Client;
 use std::path::{Path, PathBuf};
+use tokio::io::AsyncWriteExt;
 use tokio_util::io::ReaderStream;
+use uuid::Uuid;
 
 #[derive(Clone)]
 pub enum FileStorage {
@@ -140,6 +143,65 @@ impl FileStorage {
                 .await
                 .map_err(|_| "Uploaded file not found on disk".to_string())?;
             Ok(Body::from_stream(ReaderStream::new(file)))
+        }
+    }
+
+    pub async fn materialize_local_temp(
+        &self,
+        stored_ref: &str,
+        file_ext: &str,
+    ) -> Result<(PathBuf, bool), String> {
+        if let Some(object_name) = stored_ref.strip_prefix("supabase://") {
+            match self {
+                Self::Supabase {
+                    client,
+                    base_url,
+                    service_key,
+                    bucket,
+                } => {
+                    let url = format!(
+                        "{}/storage/v1/object/authenticated/{}/{}",
+                        base_url, bucket, object_name
+                    );
+                    let resp = client
+                        .get(&url)
+                        .header("Authorization", format!("Bearer {}", service_key))
+                        .header("apikey", service_key)
+                        .send()
+                        .await
+                        .map_err(|e| format!("Supabase download failed: {}", e))?;
+
+                    if !resp.status().is_success() {
+                        return Err(format!(
+                            "Supabase file missing or inaccessible ({})",
+                            resp.status()
+                        ));
+                    }
+
+                    let tmp_path = std::env::temp_dir()
+                        .join(format!("fp_print_{}.{}", Uuid::new_v4().simple(), file_ext));
+                    let mut out = tokio::fs::File::create(&tmp_path)
+                        .await
+                        .map_err(|e| format!("Failed to create temp print file: {}", e))?;
+                    let mut stream = resp.bytes_stream();
+                    while let Some(chunk) = stream.next().await {
+                        let bytes = chunk.map_err(|e| format!("Download stream error: {}", e))?;
+                        out.write_all(&bytes)
+                            .await
+                            .map_err(|e| format!("Temp write failed: {}", e))?;
+                    }
+                    out.flush()
+                        .await
+                        .map_err(|e| format!("Temp flush failed: {}", e))?;
+                    Ok((tmp_path, true))
+                }
+                Self::Local { .. } => Err(
+                    "File is stored in Supabase Storage but Supabase env vars are missing"
+                        .to_string(),
+                ),
+            }
+        } else {
+            Ok((PathBuf::from(stored_ref), false))
         }
     }
 

@@ -1,5 +1,6 @@
 use crate::db::{Database, NewOrderInput, OrderRecord, ShopConfig, UpdateShopPayload};
 use crate::pdf::count_pdf_pages;
+use crate::printer::{list_windows_printers, print_file_to_windows_printer, PrintJobOptions};
 use crate::storage::FileStorage;
 use axum::extract::{Multipart, Path, State};
 use axum::http::{header, HeaderValue, StatusCode};
@@ -355,6 +356,82 @@ pub async fn stream_order_file(
         headers.insert(header::CONTENT_DISPOSITION, disp);
     }
     resp
+}
+
+pub async fn list_printers() -> Response {
+    match tokio::task::spawn_blocking(list_windows_printers).await {
+        Ok(Ok(printers)) => Json(printers).into_response(),
+        Ok(Err(e)) => json_error(StatusCode::INTERNAL_SERVER_ERROR, e),
+        Err(_) => json_error(StatusCode::INTERNAL_SERVER_ERROR, "Failed to list printers"),
+    }
+}
+
+pub async fn print_order(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+    Json(opts): Json<PrintJobOptions>,
+) -> Response {
+    let record = match state.db.get_order_file(&id).await {
+        Ok(Some(r)) => r,
+        Ok(None) => return json_error(StatusCode::NOT_FOUND, "Order not found"),
+        Err(e) => return json_error(StatusCode::INTERNAL_SERVER_ERROR, e),
+    };
+
+    let (_file_name, file_ext, path_opt) = record;
+    let Some(stored_ref) = path_opt else {
+        return json_error(
+            StatusCode::GONE,
+            "Document is no longer available because this order was already completed.",
+        );
+    };
+
+    let (local_path, should_delete_temp) =
+        match state.storage.materialize_local_temp(&stored_ref, &file_ext).await {
+            Ok(res) => res,
+            Err(e) => return json_error(StatusCode::INTERNAL_SERVER_ERROR, e),
+        };
+
+    let path_for_print = local_path.clone();
+    let ext_clone = file_ext.clone();
+    let print_result = tokio::task::spawn_blocking(move || {
+        print_file_to_windows_printer(&path_for_print, &ext_clone, &opts)
+    })
+    .await;
+
+    if should_delete_temp {
+        let _ = tokio::fs::remove_file(&local_path).await;
+    }
+
+    let message = match print_result {
+        Ok(Ok(msg)) => msg,
+        Ok(Err(e)) => return json_error(StatusCode::BAD_REQUEST, e),
+        Err(_) => return json_error(StatusCode::INTERNAL_SERVER_ERROR, "Print worker failed"),
+    };
+
+    // Move order status to 'printing' if still 'placed'
+    let current = match state.db.get_order(&id).await {
+        Ok(Some(o)) => o,
+        Ok(None) => return json_error(StatusCode::NOT_FOUND, "Order not found"),
+        Err(e) => return json_error(StatusCode::INTERNAL_SERVER_ERROR, e),
+    };
+
+    let final_order = if current.status == "placed" {
+        match state.db.update_order_status(&id, "printing").await {
+            Ok(Some((updated, _))) => {
+                broadcast_order_event(&state.events_tx, "order_updated", &updated);
+                updated
+            }
+            _ => current,
+        }
+    } else {
+        current
+    };
+
+    Json(serde_json::json!({
+        "order": final_order,
+        "message": message
+    }))
+    .into_response()
 }
 
 pub async fn sse_events(

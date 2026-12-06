@@ -36,7 +36,8 @@
       "icons/icon.ico"
     ],
     "resources": [
-      "../frontend/dist"
+      "../frontend/dist",
+      "resources/SumatraPDF.exe"
     ]
   }
 }

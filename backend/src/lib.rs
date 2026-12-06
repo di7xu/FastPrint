@@ -1,16 +1,18 @@
 pub mod db;
 pub mod pdf;
+pub mod printer;
 pub mod routes;
 pub mod storage;
 
 use axum::extract::DefaultBodyLimit;
 use axum::http::{HeaderValue, Method};
-use axum::routing::{get, patch};
+use axum::routing::{get, patch, post};
 use axum::Router;
 use db::Database;
 use routes::{
-    create_order, get_order, get_shop, health, list_orders, list_shops, network_info, sse_events,
-    stream_order_file, update_order_status, update_shop, AppState,
+    create_order, get_order, get_shop, health, list_orders, list_printers, list_shops,
+    network_info, print_order, sse_events, stream_order_file, update_order_status, update_shop,
+    AppState,
 };
 use std::net::SocketAddr;
 use std::path::PathBuf;
@@ -55,6 +57,8 @@ pub async fn start_server(
         )
         .route("/api/orders/{id}", get(get_order))
         .route("/api/orders/{id}/status", patch(update_order_status))
+        .route("/api/orders/{id}/print", post(print_order))
+        .route("/api/printers", get(list_printers))
         .route("/api/files/{id}", get(stream_order_file))
         .route("/api/events/{slug}", get(sse_events))
         .layer(DefaultBodyLimit::max(100 * 1024 * 1024))

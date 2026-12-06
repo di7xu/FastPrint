@@ -1,4 +1,11 @@
-import type { NetworkInfo, OrderRecord, OrderStatus, ShopConfig } from '../types';
+import type {
+  NetworkInfo,
+  OrderRecord,
+  OrderStatus,
+  PrintJobPayload,
+  ShopConfig,
+  WindowsPrinter,
+} from '../types';
 
 export const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '');
 
@@ -139,3 +146,21 @@ export async function updateOrderStatus(
 export function getOrderFileUrl(orderId: string): string {
   return apiUrl(`/api/files/${encodeURIComponent(orderId)}`);
 }
+
+export async function fetchPrinters(): Promise<WindowsPrinter[]> {
+  const res = await fetch(apiUrl('/api/printers'));
+  return handleJson<WindowsPrinter[]>(res);
+}
+
+export async function sendOrderToPrinter(
+  orderId: string,
+  payload: PrintJobPayload
+): Promise<{ order: OrderRecord; message: string }> {
+  const res = await fetch(apiUrl(`/api/orders/${encodeURIComponent(orderId)}/print`), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return handleJson<{ order: OrderRecord; message: string }>(res);
+}
+

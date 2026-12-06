@@ -8,18 +8,26 @@ import {
   Plus,
   Printer,
   QrCode,
+  RefreshCw,
   Save,
   SlidersHorizontal,
   Trash2,
 } from 'lucide-react';
-import type { NetworkInfo, OrderRecord, ShopConfig } from '../types';
+import type {
+  NetworkInfo,
+  OrderRecord,
+  ShopConfig,
+  WindowsPrinter,
+} from '../types';
 import {
+  fetchPrinters,
   getOrderFileUrl,
   updateOrderStatus,
   updateShop,
 } from '../services/api';
 import { formatInr, formatTimeAgo } from '../utils/formatters';
 import { DocumentPreviewModal } from './DocumentPreviewModal';
+import { PrintSettingsModal } from './PrintSettingsModal';
 
 interface ShopOwnerViewProps {
   shop: ShopConfig;
@@ -56,6 +64,11 @@ export function ShopOwnerView({
   const [busyOrderId, setBusyOrderId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [previewOrder, setPreviewOrder] = useState<OrderRecord | null>(null);
+  const [printOrderTarget, setPrintOrderTarget] = useState<OrderRecord | null>(null);
+  const [printers, setPrinters] = useState<WindowsPrinter[]>([]);
+  const [defaultPrinter, setDefaultPrinter] = useState<string>(
+    () => localStorage.getItem('fp_default_printer') || ''
+  );
 
   const [draftName, setDraftName] = useState(shop.name);
   const [draftLocation, setDraftLocation] = useState(shop.location);
@@ -110,6 +123,24 @@ export function ShopOwnerView({
     return () => window.clearTimeout(t);
   }, [toast]);
 
+  const refreshPrinters = async () => {
+    try {
+      const list = await fetchPrinters();
+      setPrinters(list);
+      if (!defaultPrinter && list.length > 0) {
+        const osDef = list.find((p) => p.isDefault)?.name || list[0].name;
+        setDefaultPrinter(osDef);
+        localStorage.setItem('fp_default_printer', osDef);
+      }
+    } catch {
+      // ignore if printer discovery unavailable
+    }
+  };
+
+  useEffect(() => {
+    void refreshPrinters();
+  }, []);
+
   const activeOrders = useMemo(
     () => orders.filter((o) => o.status !== 'ready'),
     [orders]
@@ -162,34 +193,12 @@ export function ShopOwnerView({
     }
   };
 
-  const handlePrintNow = async (order: OrderRecord) => {
-    setBusyOrderId(order.id);
-    try {
-      if (order.hasFile) {
-        const link = document.createElement('a');
-        link.href = getOrderFileUrl(order.id);
-        link.download = order.fileName;
-        link.target = '_blank';
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-      }
-
-      if (order.status === 'placed') {
-        const updated = await updateOrderStatus(order.id, 'printing');
-        onOrderUpdated(updated);
-      }
-
-      setToast(
-        order.hasFile
-          ? `Opening ${order.fileName} (${order.token})`
-          : `${order.token} marked as Printing`
-      );
-    } catch (err) {
-      setToast(err instanceof Error ? err.message : 'Unable to start printing');
-    } finally {
-      setBusyOrderId(null);
+  const handlePrintNow = (order: OrderRecord) => {
+    if (!order.hasFile) {
+      setToast('Document is no longer stored for this order.');
+      return;
     }
+    setPrintOrderTarget(order);
   };
 
   const handleMarkReady = async (order: OrderRecord) => {
@@ -530,10 +539,10 @@ export function ShopOwnerView({
                               <button
                                 type="button"
                                 disabled={isBusy}
-                                onClick={() => void handlePrintNow(order)}
+                                onClick={() => handlePrintNow(order)}
                                 className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-700 transition-colors disabled:opacity-50"
                               >
-                                <Download className="h-3.5 w-3.5" />
+                                <Printer className="h-3.5 w-3.5" />
                                 <span>Print Now</span>
                               </button>
 
@@ -595,6 +604,47 @@ export function ShopOwnerView({
                     className="w-full rounded-xl border border-gray-200 bg-gray-50 px-3.5 py-2.5 text-sm text-gray-900 focus:border-blue-700 focus:bg-white focus:outline-none"
                   />
                 </div>
+              </div>
+
+              <div className="pt-2 border-t border-gray-100">
+                <div className="flex items-center justify-between mb-1">
+                  <label
+                    htmlFor="default-printer-select"
+                    className="text-xs font-medium text-gray-700"
+                  >
+                    Default Shop Printer
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => void refreshPrinters()}
+                    className="inline-flex items-center gap-1 text-xs font-medium text-blue-700 hover:text-blue-800 min-h-0"
+                  >
+                    <RefreshCw className="h-3 w-3" />
+                    <span>Refresh</span>
+                  </button>
+                </div>
+                <select
+                  id="default-printer-select"
+                  value={defaultPrinter}
+                  onChange={(e) => {
+                    setDefaultPrinter(e.target.value);
+                    localStorage.setItem('fp_default_printer', e.target.value);
+                    setToast(`Default printer set to ${e.target.value}`);
+                  }}
+                  className="w-full rounded-xl border border-gray-200 bg-gray-50 px-3.5 py-2.5 text-sm text-gray-900 focus:border-blue-700 focus:bg-white focus:outline-none"
+                >
+                  {printers.length === 0 ? (
+                    <option value="">No printers detected</option>
+                  ) : (
+                    printers.map((p) => (
+                      <option key={p.name} value={p.name}>
+                        {p.name}
+                        {p.isDefault ? ' (System Default)' : ''}
+                        {p.isOffline ? ' (Offline)' : ''}
+                      </option>
+                    ))
+                  )}
+                </select>
               </div>
             </section>
 
@@ -893,20 +943,32 @@ export function ShopOwnerView({
           fileExt={previewOrder.fileExt}
           source={previewOrder.hasFile ? getOrderFileUrl(previewOrder.id) : null}
           downloadName={previewOrder.fileName}
-          printButtonLabel={
-            previewOrder.status === 'placed' ? 'Print Now' : 'Download to Print'
-          }
+          printButtonLabel="Print Now"
           onPrintAction={
-            previewOrder.status !== 'ready'
+            previewOrder.status !== 'ready' && previewOrder.hasFile
               ? () => {
                   const target = previewOrder;
                   setPreviewOrder(null);
-                  void handlePrintNow(target);
+                  handlePrintNow(target);
                 }
               : undefined
           }
         />
       )}
+
+      <PrintSettingsModal
+        order={printOrderTarget}
+        defaultPrinterName={defaultPrinter}
+        onDefaultPrinterChange={(name) => {
+          setDefaultPrinter(name);
+          localStorage.setItem('fp_default_printer', name);
+        }}
+        onClose={() => setPrintOrderTarget(null)}
+        onPrinted={(updatedOrder, msg) => {
+          onOrderUpdated(updatedOrder);
+          setToast(msg);
+        }}
+      />
     </div>
   );
 }
