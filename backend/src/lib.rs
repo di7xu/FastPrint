@@ -17,6 +17,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use storage::FileStorage;
 use tokio::sync::broadcast;
+use tower_http::compression::Compression;
 use tower_http::cors::{AllowOrigin, Any, CorsLayer};
 use tower_http::services::{ServeDir, ServeFile};
 
@@ -63,7 +64,8 @@ pub async fn start_server(
     let app = match frontend_dist {
         Some(dist) if dist.join("index.html").exists() => {
             let index_file = dist.join("index.html");
-            let spa_service = ServeDir::new(&dist).fallback(ServeFile::new(index_file));
+            let spa_service =
+                Compression::new(ServeDir::new(&dist).fallback(ServeFile::new(index_file)));
             api_router.fallback_service(spa_service)
         }
         _ => api_router.route("/", get(health)),

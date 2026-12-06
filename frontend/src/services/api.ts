@@ -72,7 +72,7 @@ export async function fetchOrder(orderId: string): Promise<OrderRecord> {
   return handleJson<OrderRecord>(res);
 }
 
-export async function createOrderWithFile(params: {
+export function createOrderWithFile(params: {
   shopSlug: string;
   file: File;
   customerName: string;
@@ -81,6 +81,7 @@ export async function createOrderWithFile(params: {
   copies: number;
   pageCount: number;
   addonIds: string[];
+  onProgress?: (percent: number) => void;
 }): Promise<OrderRecord> {
   const form = new FormData();
   form.append('file', params.file);
@@ -91,11 +92,36 @@ export async function createOrderWithFile(params: {
   form.append('pageCount', String(params.pageCount));
   form.append('addonIds', JSON.stringify(params.addonIds));
 
-  const res = await fetch(apiUrl(`/api/shops/${encodeURIComponent(params.shopSlug)}/orders`), {
-    method: 'POST',
-    body: form,
+  return new Promise<OrderRecord>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open(
+      'POST',
+      apiUrl(`/api/shops/${encodeURIComponent(params.shopSlug)}/orders`)
+    );
+
+    xhr.upload.onprogress = (ev) => {
+      if (ev.lengthComputable && params.onProgress) {
+        params.onProgress(Math.min(100, Math.round((ev.loaded / ev.total) * 100)));
+      }
+    };
+
+    xhr.onload = () => {
+      try {
+        const parsed = JSON.parse(xhr.responseText);
+        if (xhr.status >= 200 && xhr.status < 300) {
+          resolve(parsed as OrderRecord);
+        } else {
+          reject(new Error(parsed?.error || `Upload failed (${xhr.status})`));
+        }
+      } catch {
+        reject(new Error(`Upload failed (${xhr.status})`));
+      }
+    };
+
+    xhr.onerror = () => reject(new Error('Network error while uploading document.'));
+    xhr.ontimeout = () => reject(new Error('Upload timed out. Please try again.'));
+    xhr.send(form);
   });
-  return handleJson<OrderRecord>(res);
 }
 
 export async function updateOrderStatus(

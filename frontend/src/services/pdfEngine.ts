@@ -1,8 +1,9 @@
-import MuPdfWorker from '../workers/mupdf.worker?worker';
+import PdfWorker from '../workers/pdf.worker?worker';
 
 interface PendingCall {
   resolve: (value: any) => void;
   reject: (err: Error) => void;
+  timer: number;
 }
 
 class PdfEngineClient {
@@ -12,21 +13,23 @@ class PdfEngineClient {
 
   private getWorker(): Worker {
     if (!this.worker) {
-      const worker = new MuPdfWorker();
+      const worker = new PdfWorker();
       worker.onmessage = (event: MessageEvent) => {
         const { id, success, payload, error } = event.data;
         const entry = this.pending.get(id);
         if (!entry) return;
+        window.clearTimeout(entry.timer);
         this.pending.delete(id);
         if (success) {
           entry.resolve(payload);
         } else {
-          entry.reject(new Error(error || 'PDF engine error'));
+          entry.reject(new Error(error || 'Could not read PDF file'));
         }
       };
       worker.onerror = (err) => {
         for (const entry of this.pending.values()) {
-          entry.reject(new Error(err.message || 'PDF worker crashed'));
+          window.clearTimeout(entry.timer);
+          entry.reject(new Error(err.message || 'PDF worker failed'));
         }
         this.pending.clear();
         this.worker?.terminate();
@@ -37,11 +40,21 @@ class PdfEngineClient {
     return this.worker;
   }
 
-  private call<T>(type: string, payload: unknown, transfer?: Transferable[]): Promise<T> {
+  private call<T>(
+    type: string,
+    payload: unknown,
+    transfer?: Transferable[],
+    timeoutMs = 15000
+  ): Promise<T> {
     const id = this.seq++;
     const worker = this.getWorker();
     return new Promise<T>((resolve, reject) => {
-      this.pending.set(id, { resolve, reject });
+      const timer = window.setTimeout(() => {
+        this.pending.delete(id);
+        reject(new Error('PDF took too long to open. Please try another file.'));
+      }, timeoutMs);
+
+      this.pending.set(id, { resolve, reject, timer });
       if (transfer && transfer.length > 0) {
         worker.postMessage({ id, type, payload }, transfer);
       } else {
@@ -55,22 +68,10 @@ class PdfEngineClient {
     const res = await this.call<{ pageCount: number }>(
       'LOAD_PDF',
       { buffer: copy },
-      [copy]
+      [copy],
+      12000
     );
-    return res.pageCount;
-  }
-
-  async renderThumbnailUrl(
-    pageIndex: number,
-    scale = 0,
-    rotationDeg = 0
-  ): Promise<string> {
-    const res = await this.call<{ pageIndex: number; jpegBuffer: ArrayBuffer }>(
-      'RENDER_PAGE',
-      { pageIndex, scale, rotationDeg }
-    );
-    const blob = new Blob([res.jpegBuffer], { type: 'image/jpeg' });
-    return URL.createObjectURL(blob);
+    return Math.max(1, res.pageCount);
   }
 
   async exportEditedPdf(
@@ -82,7 +83,8 @@ class PdfEngineClient {
     const res = await this.call<{ pdfBuffer: ArrayBuffer; pageCount: number }>(
       'EXPORT_EDITED_PDF',
       { buffer: copy, keptPages, rotations },
-      [copy]
+      [copy],
+      25000
     );
     return {
       bytes: new Uint8Array(res.pdfBuffer),

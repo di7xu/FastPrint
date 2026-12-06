@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Eye, Loader2, RotateCw, RotateCcw, Trash2, CheckCircle2 } from 'lucide-react';
-import { pdfEngine } from '../services/pdfEngine';
+import { Eye, RotateCw, RotateCcw, Trash2, CheckCircle2, FileText } from 'lucide-react';
+import * as pdfjsLib from 'pdfjs-dist';
+import pdfjsWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+
+pdfjsLib.GlobalWorkerOptions.workerSrc = pdfjsWorkerUrl;
 
 export interface PdfEditState {
   totalPages: number;
-  keptPages: number[]; // 0-based indices
-  rotations: Record<number, number>; // 0-based page index -> 0|90|180|270
+  keptPages: number[];
+  rotations: Record<number, number>;
 }
 
 interface PdfPageEditorProps {
@@ -22,44 +25,65 @@ export function PdfPageEditor({
   onOpenFullPreview,
 }: PdfPageEditorProps) {
   const [thumbs, setThumbs] = useState<Record<number, string>>({});
-  const [loadingThumbs, setLoadingThumbs] = useState(false);
   const [rangeText, setRangeText] = useState('');
   const [rangeError, setRangeError] = useState<string | null>(null);
 
-  // Render thumbnails lazily in background via independent MuPDF Web Worker
+  // Lazily render thumbnails in background after PDF page count is already ready
   useEffect(() => {
     if (!fileBytes || editState.totalPages <= 0) return;
 
     let cancelled = false;
     const createdUrls: string[] = [];
+    let loadingTask: ReturnType<typeof pdfjsLib.getDocument> | null = null;
 
-    async function renderInitialThumbs() {
-      setLoadingThumbs(true);
-      const count = Math.min(editState.totalPages, 24);
-      for (let i = 0; i < count; i++) {
-        if (cancelled) break;
-        try {
-          const url = await pdfEngine.renderThumbnailUrl(i, 0, 0);
-          if (cancelled) {
-            URL.revokeObjectURL(url);
-            break;
+    async function renderThumbsLazily() {
+      try {
+        const bytesCopy = new Uint8Array(fileBytes!.slice(0));
+        loadingTask = pdfjsLib.getDocument({ data: bytesCopy });
+        const pdfDoc = await loadingTask.promise;
+        if (cancelled) return;
+
+        const maxThumbs = Math.min(editState.totalPages, 20);
+        const canvas = document.createElement('canvas');
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+
+        for (let i = 0; i < maxThumbs; i++) {
+          if (cancelled) break;
+          const page = await pdfDoc.getPage(i + 1);
+          if (cancelled) break;
+          const viewport = page.getViewport({ scale: 1 });
+          const targetScale = 180 / Math.max(1, viewport.width);
+          const scaled = page.getViewport({ scale: targetScale });
+
+          canvas.width = Math.max(1, Math.floor(scaled.width));
+          canvas.height = Math.max(1, Math.floor(scaled.height));
+
+          await page.render({ canvasContext: ctx, viewport: scaled, canvas }).promise;
+          page.cleanup();
+
+          if (cancelled) break;
+          const blob = await new Promise<Blob | null>((resolve) =>
+            canvas.toBlob(resolve, 'image/jpeg', 0.72)
+          );
+          if (blob && !cancelled) {
+            const url = URL.createObjectURL(blob);
+            createdUrls.push(url);
+            setThumbs((prev) => ({ ...prev, [i]: url }));
           }
-          createdUrls.push(url);
-          setThumbs((prev) => ({ ...prev, [i]: url }));
-        } catch {
-          // ignore individual page thumbnail error
         }
-      }
-      if (!cancelled) {
-        setLoadingThumbs(false);
+        await pdfDoc.cleanup();
+      } catch {
+        // Thumbnails are progressive enhancement; page cards remain usable even if rendering fails
       }
     }
 
     setThumbs({});
-    void renderInitialThumbs();
+    void renderThumbsLazily();
 
     return () => {
       cancelled = true;
+      void loadingTask?.destroy();
       for (const u of createdUrls) {
         URL.revokeObjectURL(u);
       }
@@ -70,7 +94,7 @@ export function PdfPageEditor({
 
   const togglePage = (idx: number) => {
     if (keptSet.has(idx)) {
-      if (editState.keptPages.length <= 1) return; // keep at least 1 page
+      if (editState.keptPages.length <= 1) return;
       onChange({
         ...editState,
         keptPages: editState.keptPages.filter((p) => p !== idx),
@@ -192,13 +216,12 @@ export function PdfPageEditor({
         </div>
       </div>
 
-      {/* Quick Page Range Filter */}
       <div className="flex items-center gap-2">
         <input
           type="text"
           value={rangeText}
           onChange={(e) => setRangeText(e.target.value)}
-          placeholder={`Page range (e.g. 1-5, 8)`}
+          placeholder="Page range (e.g. 1-5, 8)"
           aria-label="Filter PDF page range"
           className="flex-1 min-w-0 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-base sm:text-sm text-gray-900 placeholder:text-gray-400 focus:border-blue-700 focus:bg-white focus:outline-none"
         />
@@ -212,9 +235,8 @@ export function PdfPageEditor({
       </div>
       {rangeError && <p className="text-xs text-red-600">{rangeError}</p>}
 
-      {/* Horizontal Scrollable Page Thumbnail Rail */}
       <div className="flex items-start gap-2.5 overflow-x-auto pb-1.5 pt-1">
-        {Array.from({ length: Math.min(editState.totalPages, 24) }, (_, idx) => {
+        {Array.from({ length: Math.min(editState.totalPages, 20) }, (_, idx) => {
           const isKept = keptSet.has(idx);
           const rot = editState.rotations[idx] || 0;
           const thumbUrl = thumbs[idx];
@@ -242,23 +264,27 @@ export function PdfPageEditor({
                     className="h-full w-full object-contain transition-transform duration-150"
                   />
                 ) : (
-                  <div className="flex h-full items-center justify-center text-gray-400">
-                    {loadingThumbs ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                    ) : (
-                      <span className="text-xs tabular-nums">P.{idx + 1}</span>
-                    )}
+                  <div
+                    style={{ transform: `rotate(${rot}deg)` }}
+                    className="flex h-full flex-col items-center justify-center gap-1 text-gray-400 transition-transform duration-150"
+                  >
+                    <FileText className="h-5 w-5" />
+                    <span className="text-[11px] font-medium tabular-nums">
+                      Page {idx + 1}
+                    </span>
                   </div>
                 )}
 
                 <span
                   className={`absolute top-1 right-1 flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-semibold ${
-                    isKept
-                      ? 'bg-blue-700 text-white'
-                      : 'bg-gray-700 text-white'
+                    isKept ? 'bg-blue-700 text-white' : 'bg-gray-700 text-white'
                   }`}
                 >
-                  {isKept ? <CheckCircle2 className="h-3.5 w-3.5" /> : <Trash2 className="h-3 w-3" />}
+                  {isKept ? (
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                  ) : (
+                    <Trash2 className="h-3 w-3" />
+                  )}
                 </span>
               </button>
 
@@ -280,9 +306,9 @@ export function PdfPageEditor({
           );
         })}
 
-        {editState.totalPages > 24 && (
+        {editState.totalPages > 20 && (
           <div className="shrink-0 flex h-32 w-24 items-center justify-center rounded-lg border border-dashed border-gray-300 bg-gray-50 px-2 text-center text-xs text-gray-500">
-            +{editState.totalPages - 24} more pages (use range filter)
+            +{editState.totalPages - 20} more pages (use range filter)
           </div>
         )}
       </div>

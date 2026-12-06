@@ -209,7 +209,7 @@ export function StudentView({
       setPaymentStage('Confirming payment...');
       await new Promise((r) => setTimeout(r, 600));
 
-      setPaymentStage('Sending document to shop...');
+      setPaymentStage('Sending document to shop (0%)...');
       const created = await createOrderWithFile({
         shopSlug: shop.slug,
         file: fileToUpload,
@@ -219,6 +219,9 @@ export function StudentView({
         copies,
         pageCount: finalPages,
         addonIds: selectedAddonIds,
+        onProgress: (pct) => {
+          setPaymentStage(`Sending document to shop (${pct}%)...`);
+        },
       });
 
       setLiveTicket(created);

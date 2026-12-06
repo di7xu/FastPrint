@@ -4,14 +4,11 @@ import tailwindcss from '@tailwindcss/vite';
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
-  optimizeDeps: {
-    exclude: ['mupdf'],
-  },
   worker: {
     format: 'es',
   },
   build: {
-    target: 'esnext',
+    target: 'es2022',
   },
   server: {
     port: 5173,
