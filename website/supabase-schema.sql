@@ -32,6 +32,10 @@ create table if not exists public.product_features (
 alter table public.app_releases enable row level security;
 alter table public.product_features enable row level security;
 
+grant usage on schema public to anon, authenticated;
+grant select on public.app_releases to anon, authenticated;
+grant select on public.product_features to anon, authenticated;
+
 create policy "Public read published releases"
   on public.app_releases for select
   using (is_published = true);

@@ -48,6 +48,16 @@ export function formatBytes(bytes: number): string {
 }
 
 export async function fetchLocalMsiInfo(): Promise<LocalMsiInfo> {
+  if (!import.meta.env.DEV) {
+    return {
+      available: false,
+      fileName: null,
+      sizeBytes: 0,
+      sha256: null,
+      mtimeIso: null,
+      downloadPath: null,
+    };
+  }
   try {
     const res = await fetch('/__local-api/msi-info', { cache: 'no-store' });
     if (!res.ok) throw new Error('local bridge unavailable');
@@ -157,17 +167,19 @@ export async function saveReleaseManifest(manifest: ReleaseManifest): Promise<{
     }
   }
 
-  try {
-    const res = await fetch('/__local-api/save-releases', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(manifest),
-    });
-    if (res.ok) {
-      return { persistedTo: 'local-file' };
+  if (import.meta.env.DEV) {
+    try {
+      const res = await fetch('/__local-api/save-releases', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(manifest),
+      });
+      if (res.ok) {
+        return { persistedTo: 'local-file' };
+      }
+    } catch {
+      // static preview mode fallback
     }
-  } catch {
-    // static preview mode fallback
   }
 
   return { persistedTo: 'browser-storage' };
@@ -262,17 +274,19 @@ export async function saveProductFeatures(features: ProductFeature[]): Promise<{
     }
   }
 
-  try {
-    const res = await fetch('/__local-api/save-features', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(features),
-    });
-    if (res.ok) {
-      return { persistedTo: 'local-file' };
+  if (import.meta.env.DEV) {
+    try {
+      const res = await fetch('/__local-api/save-features', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(features),
+      });
+      if (res.ok) {
+        return { persistedTo: 'local-file' };
+      }
+    } catch {
+      // static mode fallback
     }
-  } catch {
-    // static mode fallback
   }
 
   return { persistedTo: 'browser-storage' };

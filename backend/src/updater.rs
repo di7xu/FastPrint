@@ -74,6 +74,10 @@ pub struct DownloadUpdateResult {
     pub verified_sha256: String,
 }
 
+const DEFAULT_SUPABASE_URL: &str = "https://irmmcchqedxaifpyvppm.supabase.co";
+const DEFAULT_SUPABASE_PUBLISHABLE_KEY: &str = "sb_publishable_uWccS5zXg0CRbpy49-cENg_QRZXYDzb";
+const DEFAULT_MANIFEST_URL: &str = "https://fast-print-2goa.vercel.app/releases.json";
+
 pub fn current_app_version() -> &'static str {
     env!("CARGO_PKG_VERSION")
 }
@@ -110,28 +114,44 @@ pub async fn check_for_updates() -> UpdateCheckResult {
         .build()
         .unwrap_or_else(|_| reqwest::Client::new());
 
-    // 1. Try Supabase Cloud table first if configured in environment
-    if let (Ok(supa_url), Ok(supa_key)) = (
-        std::env::var("SUPABASE_URL"),
-        std::env::var("SUPABASE_ANON_KEY").or_else(|_| std::env::var("SUPABASE_SERVICE_ROLE_KEY")),
-    ) {
-        let base = supa_url.trim().trim_end_matches('/');
-        if !base.is_empty() && !supa_key.trim().is_empty() {
-            let endpoint = format!(
-                "{}/rest/v1/app_releases?is_published=eq.true&order=published_at.desc&limit=1",
-                base
-            );
-            if let Ok(resp) = client
-                .get(&endpoint)
-                .header("apikey", supa_key.trim())
-                .header("Authorization", format!("Bearer {}", supa_key.trim()))
-                .send()
-                .await
-            {
-                if resp.status().is_success() {
-                    if let Ok(bytes) = resp.bytes().await {
-                        if let Ok(rows) = serde_json::from_slice::<Vec<SupabaseReleaseRow>>(&bytes) {
-                            if let Some(row) = rows.into_iter().next() {
+    let explicit_manifest = std::env::var("UPDATE_MANIFEST_URL")
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+
+    let explicit_supa_url = std::env::var("SUPABASE_URL")
+        .ok()
+        .map(|s| s.trim().trim_end_matches('/').to_string())
+        .filter(|s| !s.is_empty());
+
+    // 1. Try Supabase Cloud table first (unless explicit local manifest override is set without SUPABASE_URL)
+    let try_supabase = explicit_supa_url.is_some() || explicit_manifest.is_none();
+    if try_supabase {
+        let base = explicit_supa_url
+            .clone()
+            .unwrap_or_else(|| DEFAULT_SUPABASE_URL.to_string());
+        let supa_key = std::env::var("SUPABASE_ANON_KEY")
+            .or_else(|_| std::env::var("SUPABASE_SERVICE_ROLE_KEY"))
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| DEFAULT_SUPABASE_PUBLISHABLE_KEY.to_string());
+
+        let endpoint = format!(
+            "{}/rest/v1/app_releases?is_published=eq.true&order=published_at.desc&limit=1",
+            base
+        );
+        if let Ok(resp) = client
+            .get(&endpoint)
+            .header("apikey", &supa_key)
+            .header("Authorization", format!("Bearer {}", supa_key))
+            .send()
+            .await
+        {
+            if resp.status().is_success() {
+                if let Ok(bytes) = resp.bytes().await {
+                    if let Ok(rows) = serde_json::from_slice::<Vec<SupabaseReleaseRow>>(&bytes) {
+                        if let Some(row) = rows.into_iter().next() {
                             let highlights = row
                                 .highlights
                                 .and_then(|v| serde_json::from_value::<Vec<String>>(v).ok())
@@ -158,9 +178,8 @@ pub async fn check_for_updates() -> UpdateCheckResult {
                                 update_available: available,
                                 release: Some(release),
                                 checked_source: "cloud".to_string(),
-                                    offline_notice: None,
-                                };
-                            }
+                                offline_notice: None,
+                            };
                         }
                     }
                 }
@@ -168,12 +187,8 @@ pub async fn check_for_updates() -> UpdateCheckResult {
         }
     }
 
-    // 2. Fallback to configured or local website manifest URL
-    let manifest_url = std::env::var("UPDATE_MANIFEST_URL")
-        .ok()
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| "http://127.0.0.1:5174/releases.json".to_string());
+    // 2. Fallback to configured or hosted website manifest URL
+    let manifest_url = explicit_manifest.unwrap_or_else(|| DEFAULT_MANIFEST_URL.to_string());
 
     match client.get(&manifest_url).send().await {
         Ok(resp) if resp.status().is_success() => {
@@ -349,16 +364,18 @@ pub fn launch_msi_installer(data_dir: &Path, file_path: &str) -> Result<(), Stri
 }
 
 pub async fn ping_supabase_keepalive() -> Result<bool, String> {
-    let supa_url = match std::env::var("SUPABASE_URL") {
-        Ok(u) if !u.trim().is_empty() => u.trim().trim_end_matches('/').to_string(),
-        _ => return Ok(false),
-    };
-    let supa_key = match std::env::var("SUPABASE_ANON_KEY")
+    let supa_url = std::env::var("SUPABASE_URL")
+        .ok()
+        .map(|s| s.trim().trim_end_matches('/').to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| DEFAULT_SUPABASE_URL.to_string());
+
+    let supa_key = std::env::var("SUPABASE_ANON_KEY")
         .or_else(|_| std::env::var("SUPABASE_SERVICE_ROLE_KEY"))
-    {
-        Ok(k) if !k.trim().is_empty() => k.trim().to_string(),
-        _ => return Ok(false),
-    };
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| DEFAULT_SUPABASE_PUBLISHABLE_KEY.to_string());
 
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(8))
