@@ -13,7 +13,8 @@ use db::Database;
 use routes::{
     check_app_update, create_order, download_app_update, get_order, get_shop, health,
     install_app_update, list_orders, list_printers, list_shops, network_info, print_order,
-    sse_events, stream_order_file, update_order_status, update_shop, AppState,
+    sse_events, stream_order_file, supabase_keepalive, update_order_status, update_shop,
+    AppState,
 };
 use std::net::SocketAddr;
 use std::path::PathBuf;
@@ -66,6 +67,7 @@ pub async fn start_server(
         .route("/api/app/update-check", get(check_app_update))
         .route("/api/app/download-update", post(download_app_update))
         .route("/api/app/install-update", post(install_app_update))
+        .route("/api/keepalive", get(supabase_keepalive))
         .layer(DefaultBodyLimit::max(100 * 1024 * 1024))
         .layer(cors)
         .with_state(state);
@@ -86,6 +88,18 @@ pub async fn start_server(
         .map_err(|e| format!("Failed to bind port {}: {}", port, e))?;
 
     println!("Print & Pickup listening on http://0.0.0.0:{}", port);
+
+    // Background Supabase keep-alive loop (every 6 hours when SUPABASE_URL is configured)
+    tokio::spawn(async {
+        tokio::time::sleep(std::time::Duration::from_secs(15)).await;
+        loop {
+            if let Err(err) = updater::ping_supabase_keepalive().await {
+                eprintln!("Keep-alive check skipped/failed: {}", err);
+            }
+            tokio::time::sleep(std::time::Duration::from_secs(6 * 60 * 60)).await;
+        }
+    });
+
     axum::serve(listener, app)
         .await
         .map_err(|e| format!("Server error: {}", e))

@@ -348,6 +348,38 @@ pub fn launch_msi_installer(data_dir: &Path, file_path: &str) -> Result<(), Stri
     }
 }
 
+pub async fn ping_supabase_keepalive() -> Result<bool, String> {
+    let supa_url = match std::env::var("SUPABASE_URL") {
+        Ok(u) if !u.trim().is_empty() => u.trim().trim_end_matches('/').to_string(),
+        _ => return Ok(false),
+    };
+    let supa_key = match std::env::var("SUPABASE_ANON_KEY")
+        .or_else(|_| std::env::var("SUPABASE_SERVICE_ROLE_KEY"))
+    {
+        Ok(k) if !k.trim().is_empty() => k.trim().to_string(),
+        _ => return Ok(false),
+    };
+
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(8))
+        .build()
+        .map_err(|e| format!("Keep-alive client error: {}", e))?;
+
+    let endpoint = format!("{}/rest/v1/app_releases?select=version&limit=1", supa_url);
+    let resp = client
+        .get(&endpoint)
+        .header("apikey", &supa_key)
+        .header("Authorization", format!("Bearer {}", supa_key))
+        .send()
+        .await
+        .map_err(|e| format!("Supabase keep-alive request failed: {}", e))?;
+
+    if !resp.status().is_success() {
+        return Err(format!("Supabase keep-alive returned status {}", resp.status()));
+    }
+    Ok(true)
+}
+
 #[cfg(test)]
 mod tests {
     use super::{is_newer_version, resolve_download_url};

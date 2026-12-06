@@ -4,6 +4,7 @@ use crate::printer::{list_windows_printers, print_file_to_windows_printer, Print
 use crate::storage::FileStorage;
 use crate::updater::{
     check_for_updates, download_and_verify_installer, launch_msi_installer,
+    ping_supabase_keepalive,
 };
 use axum::extract::{Multipart, Path, State};
 use axum::http::{header, HeaderValue, StatusCode};
@@ -472,6 +473,19 @@ pub struct InstallUpdatePayload {
 pub async fn check_app_update() -> Response {
     let result = check_for_updates().await;
     Json(result).into_response()
+}
+
+pub async fn supabase_keepalive() -> Response {
+    match ping_supabase_keepalive().await {
+        Ok(true) => Json(serde_json::json!({ "ok": true, "pinged": true })).into_response(),
+        Ok(false) => Json(serde_json::json!({
+            "ok": true,
+            "pinged": false,
+            "reason": "Supabase env not configured"
+        }))
+        .into_response(),
+        Err(err) => json_error(StatusCode::BAD_GATEWAY, err),
+    }
 }
 
 pub async fn download_app_update(
