@@ -10,8 +10,10 @@ src-tauri/gen/
 **/target/
 
 # Local Database & Uploaded Files
-data/
-uploads/
+/data/
+/uploads/
+backend/data/
+backend/uploads/
 *.db
 *.db-wal
 *.db-shm
