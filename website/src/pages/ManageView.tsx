@@ -291,10 +291,6 @@ export function ManageView({
 
           {authError && <p className="mt-2 text-xs text-rose-600">{authError}</p>}
 
-          <p className="mt-3 rounded-xl bg-[#F6F4EE] px-3 py-2 font-mono-tech text-[11px] text-[#525760]">
-            Passcode: <strong>{ADMIN_PASSCODE}</strong>
-          </p>
-
           <button
             type="submit"
             className="mt-5 min-h-[46px] w-full rounded-xl bg-[#0D6E6E] px-4 text-sm font-semibold text-white transition hover:bg-[#095454]"

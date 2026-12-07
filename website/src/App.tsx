@@ -113,9 +113,9 @@ export function App() {
           >
             {(
               [
-                ['overview', '3D Showcase'],
-                ['analyzer', 'How It Works'],
-                ['updates', 'Updates & Download'],
+                ['overview', 'Overview'],
+                ['analyzer', 'Features'],
+                ['updates', 'Updates'],
                 ['manage', 'Manage'],
               ] as const
             ).map(([tab, label]) => (
@@ -139,7 +139,7 @@ export function App() {
               className="ml-1 inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#0D6E6E] px-3.5 text-xs font-semibold text-white shadow-xs hover:bg-[#095454]"
             >
               <Download className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Installer</span>
+              <span className="hidden sm:inline">Download</span>
             </a>
           </nav>
         </div>
