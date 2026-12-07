@@ -76,7 +76,7 @@ pub struct DownloadUpdateResult {
 
 const DEFAULT_SUPABASE_URL: &str = "https://irmmcchqedxaifpyvppm.supabase.co";
 const DEFAULT_SUPABASE_PUBLISHABLE_KEY: &str = "sb_publishable_uWccS5zXg0CRbpy49-cENg_QRZXYDzb";
-const DEFAULT_MANIFEST_URL: &str = "https://fast-print-2goa.vercel.app/releases.json";
+const DEFAULT_MANIFEST_URL: &str = "https://fastprints.vercel.app/releases.json";
 
 pub fn current_app_version() -> &'static str {
     env!("CARGO_PKG_VERSION")
@@ -415,14 +415,14 @@ mod tests {
         assert_eq!(
             resolve_download_url(
                 "/downloads/Print%20and%20Pickup_0.1.0_x64_en-US.msi",
-                "http://127.0.0.1:5174/releases.json"
+                "https://fastprints.vercel.app/releases.json"
             ),
-            "http://127.0.0.1:5174/downloads/Print%20and%20Pickup_0.1.0_x64_en-US.msi"
+            "https://fastprints.vercel.app/downloads/Print%20and%20Pickup_0.1.0_x64_en-US.msi"
         );
         assert_eq!(
             resolve_download_url(
                 "https://example.supabase.co/storage/v1/object/public/installers/app.msi",
-                "http://127.0.0.1:5174/releases.json"
+                "https://fastprints.vercel.app/releases.json"
             ),
             "https://example.supabase.co/storage/v1/object/public/installers/app.msi"
         );
