@@ -1,0 +1,13 @@
+**/node_modules
+**/target
+**/dist
+.git
+data
+uploads
+src-tauri
+website
+.agents
+*.msi
+*.log
+.env
+.env.*

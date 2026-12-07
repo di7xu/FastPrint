@@ -78,6 +78,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     res.status(200).json({
       ok: true,
       supabaseStatus: releasePing.status,
+      backendStatus: await pingOptionalBackend(),
       checkedAt: new Date().toISOString(),
     });
   } catch (err) {
@@ -86,5 +87,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       error: err instanceof Error ? err.message : 'Keep-alive request failed',
       checkedAt: new Date().toISOString(),
     });
+  }
+}
+
+async function pingOptionalBackend(): Promise<number | null> {
+  const healthUrl = (process.env.BACKEND_HEALTH_URL || '').trim();
+  if (!healthUrl) return null;
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8000);
+    const resp = await fetch(healthUrl, { signal: controller.signal });
+    clearTimeout(timer);
+    return resp.status;
+  } catch {
+    return null;
   }
 }
