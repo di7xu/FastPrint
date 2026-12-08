@@ -89,9 +89,9 @@ export function UpdateModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="update-dialog-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-sm"
     >
-      <div className="w-full max-w-md rounded-2xl border border-gray-200 bg-white p-5 shadow-2xl">
+      <div className="glass-popover w-full max-w-md rounded-2xl p-5">
         <div className="flex items-start justify-between gap-3">
           <div>
             <h2 id="update-dialog-title" className="text-base font-bold text-gray-900">
@@ -189,7 +189,7 @@ export function UpdateModal({
             type="button"
             onClick={() => void runCheck()}
             disabled={checking || installing}
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3.5 text-xs font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-60"
+            className="glass-btn inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold text-gray-800 disabled:opacity-60"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${checking ? 'animate-spin' : ''}`} />
             Check Again
@@ -200,7 +200,7 @@ export function UpdateModal({
               type="button"
               onClick={() => void handleDownloadAndInstall()}
               disabled={installing}
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-teal-700 px-4 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-60"
+              className="glass-btn-primary inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-4 text-xs font-semibold disabled:opacity-60"
             >
               <Download className="h-3.5 w-3.5" />
               {installing ? 'Preparing Update...' : 'Download & Install'}

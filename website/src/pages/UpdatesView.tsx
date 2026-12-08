@@ -73,7 +73,7 @@ export function UpdatesView({
           type="button"
           onClick={triggerRefresh}
           disabled={refreshing}
-          className="inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-black/15 bg-white px-4 text-xs font-semibold text-[#141518] hover:bg-[#FAF9F5] disabled:opacity-60"
+          className="glass-btn inline-flex min-h-[42px] items-center gap-2 rounded-xl px-4 text-xs font-semibold text-[#141518] disabled:opacity-60"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
           Refresh
@@ -101,7 +101,7 @@ export function UpdatesView({
             <a
               href={resolveDownloadUrl(latest)}
               download={latest.installerFilename}
-              className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-[#0D6E6E] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#095454]"
+              className="glass-btn-primary inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-semibold"
             >
               <Download className="h-4 w-4" />
               Download Installer
@@ -120,7 +120,7 @@ export function UpdatesView({
         {visibleReleases.map((rel) => (
           <article
             key={rel.version}
-            className="rounded-2xl border border-black/10 bg-white p-6"
+            className="glass-bar rounded-2xl p-6"
           >
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2.5">
@@ -135,7 +135,7 @@ export function UpdatesView({
               <a
                 href={resolveDownloadUrl(rel)}
                 download={rel.installerFilename}
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#0D6E6E]/30 bg-[#0D6E6E]/8 px-3 text-xs font-semibold text-[#0D6E6E] hover:bg-[#0D6E6E]/15"
+                className="glass-btn inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-3 text-xs font-semibold text-[#0D6E6E]"
               >
                 <Download className="h-3.5 w-3.5" />
                 {formatBytes(resolveSize(rel))}

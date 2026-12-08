@@ -79,7 +79,7 @@ export function HomeView({
       <section className="mx-auto max-w-6xl px-4 pt-8 sm:pt-12">
         <div className="grid items-center gap-10 lg:grid-cols-12">
           <div className="space-y-6 lg:col-span-5">
-            <span className="inline-flex items-center gap-2 rounded-full border border-black/10 bg-white px-3 py-1 text-xs font-medium text-[#3E434D]">
+            <span className="glass-menu inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-medium text-[#3E434D]">
               <span className="h-2 w-2 rounded-full bg-[#0D6E6E]" />
               Windows App v{latestRelease.version} • {formatBytes(activeSize)}
             </span>
@@ -98,7 +98,7 @@ export function HomeView({
               <a
                 href={activeDownloadUrl}
                 download={activeFilename}
-                className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-[#0D6E6E] px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-[#095454]"
+                className="glass-btn-primary inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-semibold"
               >
                 <Download className="h-4 w-4" />
                 <span>Download for Windows</span>
@@ -107,7 +107,7 @@ export function HomeView({
               <button
                 type="button"
                 onClick={() => onNavigate('analyzer')}
-                className="inline-flex min-h-[48px] items-center gap-1.5 rounded-xl border border-black/15 bg-white px-5 py-3 text-sm font-semibold text-[#141518] transition hover:bg-[#FAF9F5]"
+                className="glass-btn inline-flex min-h-[48px] items-center gap-1.5 rounded-xl px-5 py-3 text-sm font-semibold text-[#141518]"
               >
                 <span>Explore Features</span>
                 <ArrowRight className="h-4 w-4 text-[#0D6E6E]" />
@@ -118,20 +118,19 @@ export function HomeView({
           {/* Interactive 3D Counter Studio */}
           <div className="lg:col-span-7">
             <div className="overflow-hidden rounded-2xl border border-black/15 bg-[#12151C] shadow-xl">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-4 py-2.5 text-xs">
+              <div className="glass-bar-dark flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-xs">
                 <span className="text-[11px] font-medium text-teal-300">
                   3D Counter View • Drag to rotate
                 </span>
-                <div className="flex flex-wrap gap-1">
+                <div className="flex flex-wrap gap-1.5">
                   {(['monitor', 'qr', 'printer', 'paper'] as HeroHotspot[]).map((spot) => (
                     <button
                       key={spot}
                       type="button"
                       onClick={() => setSelectedHotspot(spot)}
-                      className={`min-h-[30px] rounded-lg px-2.5 text-xs font-medium capitalize transition ${
-                        selectedHotspot === spot
-                          ? 'bg-[#0D6E6E] text-white'
-                          : 'bg-white/6 text-slate-300 hover:bg-white/12'
+                      aria-pressed={selectedHotspot === spot}
+                      className={`min-h-[32px] rounded-lg px-3 text-xs font-medium capitalize ${
+                        selectedHotspot === spot ? 'glass-btn-primary' : 'glass-btn-dark'
                       }`}
                     >
                       {spot}
@@ -169,9 +168,9 @@ export function HomeView({
           <button
             type="button"
             onClick={() => onNavigate('updates')}
-            className="inline-flex min-h-[40px] items-center gap-1.5 text-sm font-semibold text-[#0D6E6E] hover:underline"
+            className="glass-btn inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-4 text-xs font-semibold text-[#0D6E6E]"
           >
-            Release Notes <ArrowRight className="h-4 w-4" />
+            Release Notes <ArrowRight className="h-3.5 w-3.5" />
           </button>
         </div>
 
@@ -190,7 +189,7 @@ export function HomeView({
             </StudioCanvas>
           </div>
 
-          <div className="flex flex-col gap-3 lg:col-span-5">
+          <div className="glass-menu flex flex-col gap-2.5 rounded-2xl p-2.5 lg:col-span-5">
             {WORKFLOW_STAGES.map((item) => {
               const active = workflowStage === item.stage;
               return (
@@ -198,10 +197,9 @@ export function HomeView({
                   key={item.stage}
                   type="button"
                   onClick={() => setWorkflowStage(item.stage)}
-                  className={`min-h-[44px] rounded-2xl border p-4 text-left transition ${
-                    active
-                      ? 'border-[#0D6E6E] bg-white shadow-sm'
-                      : 'border-black/10 bg-white/60 hover:bg-white'
+                  aria-pressed={active}
+                  className={`min-h-[44px] rounded-xl p-4 text-left ${
+                    active ? 'glass-btn ring-1 ring-[#0D6E6E]/45' : 'glass-nav-item'
                   }`}
                 >
                   <h3 className="text-sm font-semibold text-[#141518]">{item.title}</h3>
@@ -234,10 +232,9 @@ export function HomeView({
                       key={mode}
                       type="button"
                       onClick={() => setSides(mode)}
-                      className={`min-h-[44px] rounded-xl px-3 text-xs font-semibold capitalize transition ${
-                        sides === mode
-                          ? 'bg-[#0D6E6E] text-white'
-                          : 'bg-white/8 text-slate-300 hover:bg-white/14'
+                      aria-pressed={sides === mode}
+                      className={`min-h-[44px] rounded-xl px-3 text-xs font-semibold capitalize ${
+                        sides === mode ? 'glass-btn-primary' : 'glass-btn-dark'
                       }`}
                     >
                       {mode}-Sided
@@ -251,10 +248,9 @@ export function HomeView({
                       key={mode}
                       type="button"
                       onClick={() => setColorMode(mode)}
-                      className={`min-h-[44px] rounded-xl px-3 text-xs font-semibold transition ${
-                        colorMode === mode
-                          ? 'bg-[#0D6E6E] text-white'
-                          : 'bg-white/8 text-slate-300 hover:bg-white/14'
+                      aria-pressed={colorMode === mode}
+                      className={`min-h-[44px] rounded-xl px-3 text-xs font-semibold ${
+                        colorMode === mode ? 'glass-btn-primary' : 'glass-btn-dark'
                       }`}
                     >
                       {mode === 'bw' ? 'B&W' : 'Color'}
@@ -268,10 +264,9 @@ export function HomeView({
                       key={nUp}
                       type="button"
                       onClick={() => setPagesPerSheet(nUp)}
-                      className={`min-h-[44px] rounded-xl px-3 text-xs font-semibold transition ${
-                        pagesPerSheet === nUp
-                          ? 'bg-[#0D6E6E] text-white'
-                          : 'bg-white/8 text-slate-300 hover:bg-white/14'
+                      aria-pressed={pagesPerSheet === nUp}
+                      className={`min-h-[44px] rounded-xl px-3 text-xs font-semibold ${
+                        pagesPerSheet === nUp ? 'glass-btn-primary' : 'glass-btn-dark'
                       }`}
                     >
                       {nUp}-Up Sheet
@@ -282,10 +277,9 @@ export function HomeView({
                 <button
                   type="button"
                   onClick={() => setPdfUnlocked((v) => !v)}
-                  className={`flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-3 text-xs font-semibold transition ${
-                    pdfUnlocked
-                      ? 'bg-emerald-600/25 text-emerald-300 ring-1 ring-emerald-500/40'
-                      : 'bg-amber-600/25 text-amber-300 ring-1 ring-amber-500/40'
+                  aria-pressed={pdfUnlocked}
+                  className={`flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-3 text-xs font-semibold ${
+                    pdfUnlocked ? 'glass-btn-primary' : 'glass-btn-dark text-amber-300'
                   }`}
                 >
                   <LockOpen className="h-4 w-4" />
@@ -315,7 +309,7 @@ export function HomeView({
 
       {/* Clean Bottom Download Callout */}
       <section className="mx-auto max-w-6xl px-4">
-        <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-black/10 bg-white p-6 sm:p-8">
+        <div className="glass-bar flex flex-wrap items-center justify-between gap-4 rounded-2xl p-6 sm:p-8">
           <div>
             <h2 className="font-display text-2xl text-[#141518] sm:text-3xl">
               Ready to set up your shop counter?
@@ -327,7 +321,7 @@ export function HomeView({
           <a
             href={activeDownloadUrl}
             download={activeFilename}
-            className="inline-flex min-h-[48px] items-center gap-2 rounded-xl bg-[#0D6E6E] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#095454]"
+            className="glass-btn-primary inline-flex min-h-[48px] items-center gap-2 rounded-xl px-5 py-3 text-sm font-semibold"
           >
             <Download className="h-4 w-4" />
             Download Windows App

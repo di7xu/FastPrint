@@ -148,7 +148,7 @@ export function ShopSetupWizard({ onCompleted }: ShopSetupWizardProps) {
                   { name: '', description: '', singlePrice: '', doublePrice: '' },
                 ])
               }
-              className="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs font-semibold text-gray-800 hover:bg-gray-50"
+              className="glass-btn inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold text-gray-800"
             >
               <Plus className="h-3.5 w-3.5" />
               <span>Add Option</span>
@@ -272,7 +272,7 @@ export function ShopSetupWizard({ onCompleted }: ShopSetupWizardProps) {
               onClick={() =>
                 setAddons((prev) => [...prev, { name: '', price: '' }])
               }
-              className="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs font-semibold text-gray-800 hover:bg-gray-50"
+              className="glass-btn inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold text-gray-800"
             >
               <Plus className="h-3.5 w-3.5" />
               <span>Add Extra</span>
@@ -338,7 +338,7 @@ export function ShopSetupWizard({ onCompleted }: ShopSetupWizardProps) {
         <button
           type="submit"
           disabled={saving}
-          className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-blue-700 py-3.5 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50"
+          className="glass-btn-primary inline-flex w-full items-center justify-center gap-2 rounded-xl py-3.5 text-sm font-semibold disabled:opacity-50"
         >
           <QrCode className="h-4 w-4" />
           <span>{saving ? 'Creating Shop...' : 'Save & Generate Counter QR'}</span>

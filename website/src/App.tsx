@@ -86,64 +86,65 @@ export function App() {
 
   return (
     <div className="min-h-screen bg-[#F6F4EE] text-[#141518] blueprint-grid">
-      {/* Top Bar */}
-      <header className="sticky top-0 z-40 border-b border-black/10 bg-[#F6F4EE]/92 backdrop-blur-md">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3">
+      {/* Floating Liquid Glass Navigation Bar */}
+      <div className="sticky top-0 z-40 px-3 pt-3 sm:px-4">
+        <header className="glass-bar mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2.5 rounded-2xl px-3.5 py-2.5 sm:px-4">
           <button
             type="button"
             onClick={() => navigate('overview')}
-            className="flex min-h-[40px] items-center gap-2.5 text-left"
+            className="flex min-h-[40px] items-center gap-2.5 rounded-xl pr-2 text-left transition active:scale-[0.98]"
           >
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#0D6E6E] text-white shadow-xs">
+            <span className="glass-btn-primary flex h-9 w-9 items-center justify-center rounded-xl">
               <Printer className="h-4.5 w-4.5" />
             </span>
             <span>
               <span className="block text-sm font-bold tracking-tight text-[#141518]">
-                Print & Pickup
+                Print &amp; Pickup
               </span>
               <span className="block font-mono-tech text-[10px] text-[#525760]">
-                FastPrint Suite • v{latestRelease.version}
+                v{latestRelease.version}
               </span>
             </span>
           </button>
 
           <nav
             aria-label="Primary Navigation"
-            className="flex flex-wrap items-center gap-1 sm:gap-1.5"
+            className="flex flex-wrap items-center gap-2"
           >
-            {(
-              [
-                ['overview', 'Overview'],
-                ['analyzer', 'Features'],
-                ['updates', 'Updates'],
-                ['manage', 'Manage'],
-              ] as const
-            ).map(([tab, label]) => (
-              <button
-                key={tab}
-                type="button"
-                onClick={() => navigate(tab)}
-                className={`min-h-[40px] rounded-xl px-3 text-xs font-semibold transition sm:px-3.5 ${
-                  activeTab === tab
-                    ? 'bg-[#141518] text-white'
-                    : 'text-[#4B515C] hover:bg-black/5 hover:text-[#141518]'
-                }`}
-              >
-                {label}
-              </button>
-            ))}
+            <div className="glass-menu inline-flex flex-wrap items-center gap-1 rounded-xl p-1">
+              {(
+                [
+                  ['overview', 'Overview'],
+                  ['analyzer', 'Features'],
+                  ['updates', 'Updates'],
+                  ['manage', 'Manage'],
+                ] as const
+              ).map(([tab, label]) => (
+                <button
+                  key={tab}
+                  type="button"
+                  onClick={() => navigate(tab)}
+                  aria-current={activeTab === tab ? 'page' : undefined}
+                  className={`min-h-[36px] rounded-lg px-3 text-xs font-semibold sm:px-3.5 ${
+                    activeTab === tab ? 'glass-btn-active' : 'glass-nav-item'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
 
             <a
               href={primaryDownloadUrl}
               download={localMsi.fileName || latestRelease.installerFilename}
-              className="ml-1 inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#0D6E6E] px-3.5 text-xs font-semibold text-white shadow-xs hover:bg-[#095454]"
+              className="glass-btn-primary inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-4 text-xs font-semibold"
             >
               <Download className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">Download</span>
             </a>
           </nav>
-        </div>
-      </header>
+        </header>
+      </div>
 
       <main>
         {activeTab === 'overview' && (
@@ -176,10 +177,10 @@ export function App() {
         )}
       </main>
 
-      <footer className="mt-16 border-t border-black/10 bg-white/80">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-6 text-xs text-[#525760]">
+      <footer className="mt-16 px-4 pb-6">
+        <div className="glass-bar mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 rounded-2xl px-5 py-4 text-xs text-[#525760]">
           <div>
-            <strong className="text-[#141518]">Print & Pickup</strong> — Fast QR Ordering &amp;
+            <strong className="text-[#141518]">Print &amp; Pickup</strong> — Fast QR Ordering &amp;
             Windows Counter Software for Print Shops.
           </div>
           <div className="text-[11px]">

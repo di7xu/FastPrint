@@ -264,7 +264,7 @@ export function ManageView({
       <div className="mx-auto max-w-md px-4 py-16">
         <form
           onSubmit={handleUnlock}
-          className="rounded-3xl border border-black/12 bg-white p-6 shadow-sm sm:p-8"
+          className="glass-popover rounded-3xl p-6 sm:p-8"
         >
           <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#0D6E6E]/10 text-[#0D6E6E]">
             <Lock className="h-6 w-6" />
@@ -293,7 +293,7 @@ export function ManageView({
 
           <button
             type="submit"
-            className="mt-5 min-h-[46px] w-full rounded-xl bg-[#0D6E6E] px-4 text-sm font-semibold text-white transition hover:bg-[#095454]"
+            className="glass-btn-primary mt-5 min-h-[46px] w-full rounded-xl px-4 text-sm font-semibold"
           >
             Open Manager
           </button>
@@ -322,7 +322,7 @@ export function ManageView({
             await onResetAll();
             showToast('Reset to saved base release list.');
           }}
-          className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-black/15 bg-white px-3.5 text-xs font-semibold text-[#3E434D] hover:bg-[#FAF9F5]"
+          className="glass-btn inline-flex min-h-[42px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold text-[#3E434D]"
         >
           <RotateCcw className="h-3.5 w-3.5" />
           Reset Changes
@@ -336,8 +336,8 @@ export function ManageView({
         </div>
       )}
 
-      {/* Sub-navigation */}
-      <div className="flex flex-wrap gap-2 border-b border-black/10 pb-3">
+      {/* Sub-navigation Menu */}
+      <div className="glass-menu inline-flex flex-wrap gap-1.5 rounded-2xl p-1.5">
         {(
           [
             ['releases', 'Publish New Update'],
@@ -349,10 +349,8 @@ export function ManageView({
             key={key}
             type="button"
             onClick={() => setManageTab(key)}
-            className={`min-h-[42px] rounded-xl px-4 text-xs font-semibold transition ${
-              manageTab === key
-                ? 'bg-[#141518] text-white'
-                : 'border border-black/10 bg-white text-[#4B515C] hover:bg-[#FAF9F5]'
+            className={`min-h-[40px] rounded-xl px-4 text-xs font-semibold ${
+              manageTab === key ? 'glass-btn-active' : 'glass-nav-item'
             }`}
           >
             {label}
@@ -477,7 +475,7 @@ export function ManageView({
             <button
               type="submit"
               disabled={saving}
-              className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-[#0D6E6E] px-4 text-sm font-semibold text-white hover:bg-[#095454] disabled:opacity-60"
+              className="glass-btn-primary inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold disabled:opacity-60"
             >
               <Save className="h-4 w-4" />
               {saving ? 'Publishing...' : 'Publish Update'}
@@ -596,7 +594,7 @@ export function ManageView({
 
             <button
               type="submit"
-              className="min-h-[44px] w-full rounded-xl bg-[#0D6E6E] px-4 text-sm font-semibold text-white hover:bg-[#095454]"
+              className="glass-btn-primary min-h-[44px] w-full rounded-xl px-4 text-sm font-semibold"
             >
               Add Feature
             </button>
@@ -689,7 +687,7 @@ export function ManageView({
 
           <button
             type="submit"
-            className="min-h-[44px] rounded-xl bg-[#0D6E6E] px-5 text-sm font-semibold text-white hover:bg-[#095454]"
+            className="glass-btn-primary min-h-[44px] rounded-xl px-5 text-sm font-semibold"
           >
             Save Banner Settings
           </button>

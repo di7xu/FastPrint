@@ -30,7 +30,7 @@ export function AnalyzerView({ features }: AnalyzerViewProps) {
       {/* 3D Interactive Stack + Clean Card */}
       <div className="grid items-start gap-6 lg:grid-cols-12">
         <div className="overflow-hidden rounded-2xl border border-black/15 bg-[#12151C] lg:col-span-6">
-          <div className="border-b border-white/10 px-4 py-2.5 text-xs font-medium text-teal-300">
+          <div className="glass-bar-dark px-4 py-2.5 text-xs font-medium text-teal-300">
             Tap a 3D layer to inspect
           </div>
           <StudioCanvas
@@ -48,16 +48,14 @@ export function AnalyzerView({ features }: AnalyzerViewProps) {
         </div>
 
         <div className="space-y-4 lg:col-span-6">
-          <div className="flex flex-wrap gap-2">
+          <div className="glass-menu flex flex-wrap gap-1.5 rounded-2xl p-1.5">
             {ARCHITECTURE_LAYERS.map((layer) => (
               <button
                 key={layer.id}
                 type="button"
                 onClick={() => setActiveLayerId(layer.id)}
-                className={`min-h-[38px] rounded-xl px-3 text-xs font-semibold transition ${
-                  layer.id === activeLayerId
-                    ? 'bg-[#141518] text-white'
-                    : 'border border-black/12 bg-white text-[#3E434D] hover:bg-[#FAF9F5]'
+                className={`min-h-[38px] rounded-xl px-3 text-xs font-semibold ${
+                  layer.id === activeLayerId ? 'glass-btn-active' : 'glass-nav-item'
                 }`}
               >
                 {layer.order}. {layer.title}
@@ -65,7 +63,7 @@ export function AnalyzerView({ features }: AnalyzerViewProps) {
             ))}
           </div>
 
-          <div className="rounded-2xl border border-black/12 bg-white p-6">
+          <div className="glass-bar rounded-2xl p-6">
             <h2 className="text-xl font-bold text-[#141518]">{activeLayer.title}</h2>
             <p className="mt-2 text-sm leading-relaxed text-[#525760]">
               {activeLayer.summary}
@@ -91,7 +89,7 @@ export function AnalyzerView({ features }: AnalyzerViewProps) {
           {features.map((feat) => (
             <div
               key={feat.id}
-              className="rounded-2xl border border-black/10 bg-white p-5"
+              className="glass-menu rounded-2xl p-5"
             >
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-base font-semibold text-[#141518]">

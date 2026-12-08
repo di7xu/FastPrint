@@ -472,9 +472,9 @@ export function StudentView({
     <div className="mx-auto w-full max-w-md min-h-dvh flex flex-col bg-gray-50">
       <div className="flex-1 px-4 pt-3 pb-36 space-y-4">
         {/* Header */}
-        <header className="flex items-center justify-between gap-3 rounded-2xl border border-gray-200 bg-white px-4 py-3">
+        <header className="glass-bar sticky top-3 z-20 flex items-center justify-between gap-3 rounded-2xl px-4 py-3">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-700 text-white">
+            <div className="glass-btn-primary flex h-9 w-9 shrink-0 items-center justify-center rounded-xl">
               <Printer className="h-5 w-5" />
             </div>
             <div className="min-w-0">
@@ -507,7 +507,7 @@ export function StudentView({
               type="button"
               onClick={() => setShowWelcomeSheet(true)}
               aria-label="Shop rates and details"
-              className="flex h-10 w-10 items-center justify-center rounded-full border border-gray-200 bg-gray-50 text-gray-700 hover:bg-gray-100"
+              className="glass-btn flex h-10 w-10 items-center justify-center rounded-full text-gray-700"
             >
               <User className="h-4 w-4" />
             </button>
@@ -779,10 +779,10 @@ export function StudentView({
                   <button
                     type="button"
                     onClick={() => setSides('single')}
-                    className={`rounded-xl border px-3 py-2.5 text-center transition-colors ${
+                    className={`rounded-xl px-3 py-2.5 text-center ${
                       sides === 'single'
-                        ? 'border-blue-700 bg-blue-50/60 text-blue-900'
-                        : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50'
+                        ? 'glass-btn ring-2 ring-teal-600/60 text-teal-950'
+                        : 'glass-btn text-gray-700 opacity-85'
                     }`}
                   >
                     <p className="text-sm font-semibold">Single-Sided</p>
@@ -793,10 +793,10 @@ export function StudentView({
                   <button
                     type="button"
                     onClick={() => setSides('double')}
-                    className={`rounded-xl border px-3 py-2.5 text-center transition-colors ${
+                    className={`rounded-xl px-3 py-2.5 text-center ${
                       sides === 'double'
-                        ? 'border-blue-700 bg-blue-50/60 text-blue-900'
-                        : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50'
+                        ? 'glass-btn ring-2 ring-teal-600/60 text-teal-950'
+                        : 'glass-btn text-gray-700 opacity-85'
                     }`}
                   >
                     <p className="text-sm font-semibold">Double-Sided</p>
@@ -819,7 +819,7 @@ export function StudentView({
                     type="button"
                     onClick={() => setCopies((c) => Math.max(1, c - 1))}
                     aria-label="Decrease copies"
-                    className="flex h-11 w-11 items-center justify-center rounded-xl border border-gray-200 bg-white text-gray-800 hover:bg-gray-50"
+                    className="glass-btn flex h-11 w-11 items-center justify-center rounded-xl text-gray-800"
                   >
                     <Minus className="h-4 w-4" />
                   </button>
@@ -830,7 +830,7 @@ export function StudentView({
                     type="button"
                     onClick={() => setCopies((c) => Math.min(200, c + 1))}
                     aria-label="Increase copies"
-                    className="flex h-11 w-11 items-center justify-center rounded-xl border border-gray-200 bg-white text-gray-800 hover:bg-gray-50"
+                    className="glass-btn flex h-11 w-11 items-center justify-center rounded-xl text-gray-800"
                   >
                     <Plus className="h-4 w-4" />
                   </button>
@@ -850,10 +850,8 @@ export function StudentView({
                           key={addon.id}
                           type="button"
                           onClick={() => toggleAddon(addon.id)}
-                          className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium transition-colors ${
-                            active
-                              ? 'border-blue-700 bg-blue-700 text-white'
-                              : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50'
+                          className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-medium ${
+                            active ? 'glass-btn-primary' : 'glass-btn text-gray-700'
                           }`}
                         >
                           <span>{addon.name}</span>
@@ -896,9 +894,9 @@ export function StudentView({
 
       {/* Sticky Bottom Checkout */}
       {selectedFile && (
-        <div className="fixed bottom-0 left-0 right-0 z-20 border-t border-gray-200 bg-white/95 backdrop-blur-xs safe-bottom-bar pt-3">
+        <div className="glass-bar fixed bottom-0 left-0 right-0 z-20 rounded-t-2xl safe-bottom-bar pt-3">
           <div className="mx-auto max-w-md space-y-2.5">
-            <div className="flex items-center justify-between text-xs text-gray-600">
+            <div className="flex items-center justify-between text-xs text-gray-700">
               <span>
                 {effectivePages} pg × {formatInr(unitPagePrice)} × {copies}{' '}
                 {copies > 1 ? 'copies' : 'copy'}
@@ -913,7 +911,7 @@ export function StudentView({
               type="button"
               disabled={paying || !shop.isOnline || !activeOption}
               onClick={() => void handlePayAndPlaceOrder()}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-blue-700 py-3.5 text-sm font-semibold text-white hover:bg-blue-800 active:scale-[0.99] transition-[background-color,transform] disabled:opacity-50"
+              className="glass-btn-primary flex w-full items-center justify-center gap-2 rounded-xl py-3.5 text-sm font-semibold disabled:opacity-50"
             >
               {paying ? (
                 <>
@@ -933,8 +931,8 @@ export function StudentView({
 
       {/* Animated Bottom-Sheet Entry on QR Scan */}
       {showWelcomeSheet && (
-        <div className="fixed inset-0 z-30 flex items-end justify-center bg-gray-900/45 animate-backdrop-enter">
-          <div className="w-full max-w-md rounded-t-3xl border border-gray-200 bg-white p-5 pb-7 shadow-xl animate-sheet-enter">
+        <div className="fixed inset-0 z-30 flex items-end justify-center bg-gray-900/45 backdrop-blur-xs animate-backdrop-enter">
+          <div className="glass-popover w-full max-w-md rounded-t-3xl p-5 pb-7 animate-sheet-enter">
             <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-gray-300" />
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-3">

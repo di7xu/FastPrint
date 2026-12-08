@@ -194,12 +194,12 @@ export function PdfPageEditor({
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="glass-menu flex items-center gap-1.5 rounded-xl p-1">
           {isModified && (
             <button
               type="button"
               onClick={resetAll}
-              className="inline-flex items-center gap-1 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50"
+              className="glass-btn inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-gray-700"
             >
               <RotateCcw className="h-3.5 w-3.5" />
               <span>Reset</span>
@@ -208,7 +208,7 @@ export function PdfPageEditor({
           <button
             type="button"
             onClick={onOpenFullPreview}
-            className="inline-flex items-center gap-1 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50"
+            className="glass-btn inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-gray-700"
           >
             <Eye className="h-3.5 w-3.5" />
             <span>Preview</span>
@@ -228,7 +228,7 @@ export function PdfPageEditor({
         <button
           type="button"
           onClick={applyRange}
-          className="shrink-0 rounded-lg bg-gray-900 px-3.5 py-2 text-xs font-medium text-white hover:bg-black"
+          className="glass-btn-dark shrink-0 rounded-lg px-3.5 py-2 text-xs font-medium"
         >
           Apply
         </button>

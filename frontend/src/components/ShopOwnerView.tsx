@@ -308,9 +308,9 @@ export function ShopOwnerView({
       )}
 
       {/* Header */}
-      <header className="flex flex-col gap-3 rounded-2xl border border-gray-200 bg-white p-4 sm:flex-row sm:items-center sm:justify-between">
+      <header className="glass-bar sticky top-3 z-30 flex flex-col gap-3 rounded-2xl p-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gray-900 text-white">
+          <div className="glass-btn-dark flex h-10 w-10 shrink-0 items-center justify-center rounded-xl">
             <Printer className="h-5 w-5" />
           </div>
           <div className="min-w-0">
@@ -330,10 +330,10 @@ export function ShopOwnerView({
           <button
             type="button"
             onClick={() => setShowUpdateModal(true)}
-            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${
+            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold ${
               updateStatus?.updateAvailable
-                ? 'border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100'
-                : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50'
+                ? 'glass-btn border-amber-300/70 text-amber-900'
+                : 'glass-btn text-gray-800'
             }`}
           >
             <Sparkles className="h-3.5 w-3.5 text-teal-700" />
@@ -347,10 +347,10 @@ export function ShopOwnerView({
           <button
             type="button"
             onClick={() => void toggleOnlineStatus()}
-            className={`inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold transition-colors ${
+            className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold ${
               shop.isOnline
-                ? 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
-                : 'border-red-200 bg-red-50 text-red-800 hover:bg-red-100'
+                ? 'glass-btn-emerald text-emerald-900'
+                : 'glass-btn-danger text-red-900'
             }`}
           >
             <span
@@ -361,14 +361,12 @@ export function ShopOwnerView({
             <span>Shop Status: {shop.isOnline ? 'OPEN' : 'CLOSED'}</span>
           </button>
 
-          <div className="inline-flex rounded-xl border border-gray-200 bg-gray-100 p-1">
+          <div className="glass-menu inline-flex rounded-xl p-1">
             <button
               type="button"
               onClick={() => setActiveTab('orders')}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
-                activeTab === 'orders'
-                  ? 'bg-white text-gray-900 shadow-xs'
-                  : 'text-gray-600 hover:text-gray-900'
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold ${
+                activeTab === 'orders' ? 'glass-btn text-gray-900' : 'glass-nav-item'
               }`}
             >
               <Printer className="h-3.5 w-3.5" />
@@ -377,10 +375,8 @@ export function ShopOwnerView({
             <button
               type="button"
               onClick={() => setActiveTab('setup')}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
-                activeTab === 'setup'
-                  ? 'bg-white text-gray-900 shadow-xs'
-                  : 'text-gray-600 hover:text-gray-900'
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold ${
+                activeTab === 'setup' ? 'glass-btn text-gray-900' : 'glass-nav-item'
               }`}
             >
               <QrCode className="h-3.5 w-3.5" />
@@ -432,14 +428,12 @@ export function ShopOwnerView({
               </p>
             </div>
 
-            <div className="inline-flex rounded-xl border border-gray-200 bg-gray-50 p-1">
+            <div className="glass-menu inline-flex rounded-xl p-1">
               <button
                 type="button"
                 onClick={() => setQueueFilter('active')}
-                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
-                  queueFilter === 'active'
-                    ? 'bg-white text-gray-900 shadow-xs'
-                    : 'text-gray-600 hover:text-gray-900'
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${
+                  queueFilter === 'active' ? 'glass-btn text-gray-900' : 'glass-nav-item'
                 }`}
               >
                 Active ({activeOrders.length})
@@ -447,10 +441,8 @@ export function ShopOwnerView({
               <button
                 type="button"
                 onClick={() => setQueueFilter('completed')}
-                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
-                  queueFilter === 'completed'
-                    ? 'bg-white text-gray-900 shadow-xs'
-                    : 'text-gray-600 hover:text-gray-900'
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${
+                  queueFilter === 'completed' ? 'glass-btn text-gray-900' : 'glass-nav-item'
                 }`}
               >
                 Completed ({completedOrders.length})
@@ -473,7 +465,7 @@ export function ShopOwnerView({
                   <button
                     type="button"
                     onClick={() => setActiveTab('setup')}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-4 py-2 text-xs font-semibold text-gray-800 hover:bg-gray-50"
+                    className="glass-btn inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold text-gray-800"
                   >
                     <QrCode className="h-3.5 w-3.5" />
                     <span>Show Counter QR Code</span>
@@ -569,7 +561,7 @@ export function ShopOwnerView({
                                 type="button"
                                 disabled={isBusy}
                                 onClick={() => handlePrintNow(order)}
-                                className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-700 transition-colors disabled:opacity-50"
+                                className="glass-btn-primary inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold disabled:opacity-50"
                               >
                                 <Printer className="h-3.5 w-3.5" />
                                 <span>Print Now</span>
@@ -579,7 +571,7 @@ export function ShopOwnerView({
                                 type="button"
                                 disabled={isBusy}
                                 onClick={() => void handleMarkReady(order)}
-                                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-700 transition-colors disabled:opacity-50"
+                                className="glass-btn-emerald inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold text-emerald-900 disabled:opacity-50"
                               >
                                 <CheckCircle2 className="h-3.5 w-3.5" />
                                 <span>Mark as Ready</span>
@@ -818,7 +810,7 @@ export function ShopOwnerView({
                   onClick={() =>
                     setDraftAddons((prev) => [...prev, { name: '', price: '' }])
                   }
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs font-semibold text-gray-800 hover:bg-gray-50"
+                  className="glass-btn inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold text-gray-800"
                 >
                   <Plus className="h-3.5 w-3.5" />
                   <span>Add Extra</span>
@@ -887,7 +879,7 @@ export function ShopOwnerView({
                 type="button"
                 disabled={savingShop}
                 onClick={() => void handleSaveCatalog()}
-                className="inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-xl bg-blue-700 px-5 py-3 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50"
+                className="glass-btn-primary inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-semibold disabled:opacity-50"
               >
                 <Save className="h-4 w-4" />
                 <span>{savingShop ? 'Saving...' : 'Save Prices & Update QR'}</span>
@@ -944,7 +936,7 @@ export function ShopOwnerView({
               <button
                 type="button"
                 onClick={downloadQrPng}
-                className="flex w-full items-center justify-center gap-2 rounded-xl bg-gray-900 py-2.5 text-xs font-semibold text-white hover:bg-black"
+                className="glass-btn-dark flex w-full items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-semibold"
               >
                 <Download className="h-4 w-4" />
                 <span>Download QR Poster (PNG)</span>
@@ -953,7 +945,7 @@ export function ShopOwnerView({
               <button
                 type="button"
                 onClick={() => void copyQrLink()}
-                className="flex w-full items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white py-2.5 text-xs font-semibold text-gray-700 hover:bg-gray-50"
+                className="glass-btn flex w-full items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-semibold text-gray-700"
               >
                 <Copy className="h-4 w-4" />
                 <span>{copiedLink ? 'Copied' : 'Copy Shop Link'}</span>
