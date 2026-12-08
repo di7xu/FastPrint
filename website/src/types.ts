@@ -10,6 +10,9 @@ export interface AppRelease {
   downloadUrl: string;
   fileSizeBytes: number;
   sha256: string;
+  exeInstallerFilename?: string;
+  exeDownloadUrl?: string;
+  exeFileSizeBytes?: number;
   mandatory: boolean;
   isPublished: boolean;
   publishedAt: string;

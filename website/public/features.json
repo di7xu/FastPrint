@@ -65,14 +65,15 @@
     "sortOrder": 5
   },
   {
-    "id": "upi-slip-verify",
-    "title": "Prepaid Bulk Order Confirmation",
+    "id": "online-checkout-payout",
+    "title": "Direct Online Pay & Counter Collection",
     "category": "mobile-qr",
-    "status": "planned",
-    "summary": "Optional counter UPI confirmation check for large print batches over 50 pages.",
+    "status": "live",
+    "summary": "Set up shop payouts once inside your dashboard — every student scanning your same counter QR can pay online via UPI/Cards or choose Pay at Counter.",
     "specs": [
-      "Adjustable page threshold set by the shopkeeper",
-      "Zero commission fee direct shop UPI collection"
+      "One-time merchant payout setup synced automatically with your counter QR",
+      "Accepts UPI, Cards & Netbanking online with instant payment verification",
+      "Let customers Pay Online or Pay at Counter with one-click Mark Paid tracking"
     ],
     "sortOrder": 6
   }

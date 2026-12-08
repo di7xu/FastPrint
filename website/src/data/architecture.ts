@@ -10,9 +10,9 @@ export const ARCHITECTURE_LAYERS: ArchitectureLayer[] = [
     summary:
       'Students scan your desk QR on their phone without installing any app, while shop owners control active orders, pricing, and shop status on the desktop screen.',
     capabilities: [
-      'One permanent counter QR that never needs reprinting',
-      'Instant live order queue updates at your desk',
-      'Clear status cards: Waiting, Printing Now, and Ready',
+      'One permanent counter QR that carries your rates and online payment options',
+      'Instant UPI, Card & Netbanking checkout plus Pay at Counter support',
+      'Live order queue cards: Waiting, Printing Now, and Paid Status',
       'One-tap Open / Closed switch for your shop',
     ],
     guarantees: [

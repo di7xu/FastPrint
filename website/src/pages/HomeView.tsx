@@ -72,6 +72,8 @@ export function HomeView({
   const activeSize =
     localMsi.sizeBytes > 0 ? localMsi.sizeBytes : latestRelease.fileSizeBytes;
   const activeFilename = localMsi.fileName || latestRelease.installerFilename;
+  const exeDownloadUrl = latestRelease.exeDownloadUrl;
+  const exeFilename = latestRelease.exeInstallerFilename;
 
   return (
     <div className="space-y-20 pb-16">
@@ -103,6 +105,17 @@ export function HomeView({
                 <Download className="h-4 w-4" />
                 <span>Download for Windows</span>
               </a>
+
+              {exeDownloadUrl && (
+                <a
+                  href={exeDownloadUrl}
+                  download={exeFilename}
+                  className="glass-btn inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold text-[#141518]"
+                >
+                  <Download className="h-4 w-4 text-[#0D6E6E]" />
+                  <span>.EXE Setup</span>
+                </a>
+              )}
 
               <button
                 type="button"
@@ -318,14 +331,26 @@ export function HomeView({
               Windows 10 &amp; 11 (64-bit) • Simple installer with in-app updates.
             </p>
           </div>
-          <a
-            href={activeDownloadUrl}
-            download={activeFilename}
-            className="glass-btn-primary inline-flex min-h-[48px] items-center gap-2 rounded-xl px-5 py-3 text-sm font-semibold"
-          >
-            <Download className="h-4 w-4" />
-            Download Windows App
-          </a>
+          <div className="flex flex-wrap items-center gap-3">
+            <a
+              href={activeDownloadUrl}
+              download={activeFilename}
+              className="glass-btn-primary inline-flex min-h-[48px] items-center gap-2 rounded-xl px-5 py-3 text-sm font-semibold"
+            >
+              <Download className="h-4 w-4" />
+              Download Windows App
+            </a>
+            {exeDownloadUrl && (
+              <a
+                href={exeDownloadUrl}
+                download={exeFilename}
+                className="glass-btn inline-flex min-h-[48px] items-center gap-2 rounded-xl px-5 py-3 text-sm font-semibold text-[#141518]"
+              >
+                <Download className="h-4 w-4 text-[#0D6E6E]" />
+                Setup (.exe)
+              </a>
+            )}
+          </div>
         </div>
       </section>
     </div>

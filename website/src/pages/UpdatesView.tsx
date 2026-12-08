@@ -97,7 +97,7 @@ export function UpdatesView({
             {latest.summary}
           </p>
 
-          <div className="mt-6 flex flex-wrap items-center gap-4">
+          <div className="mt-6 flex flex-wrap items-center gap-3">
             <a
               href={resolveDownloadUrl(latest)}
               download={latest.installerFilename}
@@ -106,6 +106,17 @@ export function UpdatesView({
               <Download className="h-4 w-4" />
               Download Installer
             </a>
+            {latest.exeDownloadUrl && (
+              <a
+                href={latest.exeDownloadUrl}
+                download={latest.exeInstallerFilename}
+                className="glass-btn inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold text-[#141518]"
+              >
+                <Download className="h-4 w-4 text-[#0D6E6E]" />
+                Download .EXE Setup
+                {latest.exeFileSizeBytes ? ` (${formatBytes(latest.exeFileSizeBytes)})` : ''}
+              </a>
+            )}
             <span className="text-xs text-slate-400">
               Future updates install automatically inside the desktop app.
             </span>

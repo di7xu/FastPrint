@@ -12,15 +12,31 @@ import { UpdatesView } from './pages/UpdatesView';
 import { ManageView } from './pages/ManageView';
 
 const INITIAL_MANIFEST: ReleaseManifest = {
-  latestVersion: '0.1.0',
+  latestVersion: '0.2.0',
   channel: 'stable',
   generatedAt: new Date().toISOString(),
   announcement: {
     enabled: true,
     badge: 'Windows 64-bit',
-    text: 'Print & Pickup v0.1.0 Windows MSI is ready for local counter setup.',
+    text: 'Print & Pickup v0.2.0 Windows MSI is ready with online UPI/Card payments.',
   },
   releases: [
+    {
+      version: '0.2.0',
+      title: 'Direct Shop Payments (UPI & Cards) + Liquid Glass UI',
+      channel: 'stable',
+      summary:
+        'Configure shop payments once in your dashboard — customers scanning your permanent counter QR can pay online or at counter.',
+      highlights: [],
+      installerFilename: 'Print and Pickup_0.2.0_x64_en-US.msi',
+      downloadUrl:
+        'https://irmmcchqedxaifpyvppm.supabase.co/storage/v1/object/public/installers/Print%20and%20Pickup_0.2.0_x64_en-US.msi',
+      fileSizeBytes: 17555456,
+      sha256: '2990DD708954B7955A438D0E78E7DB81926C617637852C8EDE5754C0B4590F63',
+      mandatory: false,
+      isPublished: true,
+      publishedAt: new Date().toISOString(),
+    },
     {
       version: '0.1.0',
       title: 'Counter Launch + Direct Printing + Password PDF Unlock',
@@ -29,12 +45,13 @@ const INITIAL_MANIFEST: ReleaseManifest = {
         'Full Windows desktop counter app with permanent QR intake, direct Windows printing, and password PDF unlock.',
       highlights: [],
       installerFilename: 'Print and Pickup_0.1.0_x64_en-US.msi',
-      downloadUrl: '/downloads/Print%20and%20Pickup_0.1.0_x64_en-US.msi',
-      fileSizeBytes: 16773120,
-      sha256: '530CFDD1C52C826AACE5128531DBEEA4D2A576202C5969CEF82275C60F83D5B3',
+      downloadUrl:
+        'https://irmmcchqedxaifpyvppm.supabase.co/storage/v1/object/public/installers/Print%20and%20Pickup_0.1.0_x64_en-US.msi',
+      fileSizeBytes: 17498112,
+      sha256: '61C6A4538B48BAA5F9B72B73CBF6DE455CC09610045FA0103BE5B8A2A7A372A5',
       mandatory: false,
       isPublished: true,
-      publishedAt: new Date().toISOString(),
+      publishedAt: '2026-12-06T06:45:00.000Z',
     },
   ],
 };

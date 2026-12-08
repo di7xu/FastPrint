@@ -1,13 +1,33 @@
 {
-  "latestVersion": "0.1.0",
+  "latestVersion": "0.2.0",
   "channel": "stable",
-  "generatedAt": "2026-12-06T06:45:00.000Z",
+  "generatedAt": "2026-12-08T15:15:00.000Z",
   "announcement": {
     "enabled": true,
-    "badge": "Windows 10 & 11",
-    "text": "Print & Pickup v0.1.0 Windows setup is ready — scan QR to collect orders and print straight from your counter."
+    "badge": "Windows 10 & 11 • v0.2.0",
+    "text": "Print & Pickup v0.2.0 is ready — direct online UPI/Card shop payouts linked straight to your permanent counter QR."
   },
   "releases": [
+    {
+      "version": "0.2.0",
+      "title": "Direct Shop Payments (UPI & Cards) + Liquid Glass UI",
+      "channel": "stable",
+      "summary": "Configure shop payments once inside your dashboard — every student scanning your same permanent counter QR can pay online via UPI/Cards or Pay at Counter.",
+      "highlights": [
+        "One-time shop payment & payout setup synced automatically with your permanent counter QR",
+        "Customers can choose Pay Online Now (UPI, Cards & Netbanking) or Pay at Counter",
+        "Instant cryptographic payment verification keeps unpaid orders out of your active queue",
+        "Paid badges and one-click Mark Paid button inside the Windows counter queue",
+        "Refreshed Liquid Glass navigation bars, action buttons, and mobile sheets"
+      ],
+      "installerFilename": "Print and Pickup_0.2.0_x64_en-US.msi",
+      "downloadUrl": "https://irmmcchqedxaifpyvppm.supabase.co/storage/v1/object/public/installers/Print%20and%20Pickup_0.2.0_x64_en-US.msi",
+      "fileSizeBytes": 17555456,
+      "sha256": "2990DD708954B7955A438D0E78E7DB81926C617637852C8EDE5754C0B4590F63",
+      "mandatory": false,
+      "isPublished": true,
+      "publishedAt": "2026-12-08T15:15:00.000Z"
+    },
     {
       "version": "0.1.0",
       "title": "Counter Launch + Direct Printing + Password PDF Unlock",
@@ -21,7 +41,7 @@
         "Built-in Software Update button inside the counter app to install future versions effortlessly"
       ],
       "installerFilename": "Print and Pickup_0.1.0_x64_en-US.msi",
-      "downloadUrl": "/downloads/Print%20and%20Pickup_0.1.0_x64_en-US.msi",
+      "downloadUrl": "https://irmmcchqedxaifpyvppm.supabase.co/storage/v1/object/public/installers/Print%20and%20Pickup_0.1.0_x64_en-US.msi",
       "fileSizeBytes": 17498112,
       "sha256": "61C6A4538B48BAA5F9B72B73CBF6DE455CC09610045FA0103BE5B8A2A7A372A5",
       "mandatory": false,
