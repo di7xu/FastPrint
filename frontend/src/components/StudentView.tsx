@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Banknote,
   Check,
   CheckCircle2,
   Clock,
+  CreditCard,
   Eye,
   EyeOff,
   FileText,
@@ -18,8 +20,14 @@ import {
   X,
 } from 'lucide-react';
 import type { OrderRecord, ShopConfig } from '../types';
-import { createOrderWithFile, fetchOrder } from '../services/api';
+import {
+  createOrderPaymentSession,
+  createOrderWithFile,
+  fetchOrder,
+  verifyOrderPayment,
+} from '../services/api';
 import { pdfEngine } from '../services/pdfEngine';
+import { openOnlineCheckout } from '../utils/checkout';
 import { formatBytes, formatInr } from '../utils/formatters';
 import {
   PdfPasswordError,
@@ -82,6 +90,18 @@ export function StudentView({
   const [selectedAddonIds, setSelectedAddonIds] = useState<string[]>([]);
   const [customerName, setCustomerName] = useState('');
 
+  const supportsOnline =
+    shop.onlinePaymentReady &&
+    (shop.paymentMode === 'online_razorpay' || shop.paymentMode === 'both');
+  const supportsCounter =
+    shop.paymentMode === 'pay_at_counter' ||
+    shop.paymentMode === 'both' ||
+    !supportsOnline;
+
+  const [paymentMethod, setPaymentMethod] = useState<'online' | 'counter'>(() =>
+    supportsOnline ? 'online' : 'counter'
+  );
+
   // Payment & submission state
   const [paying, setPaying] = useState(false);
   const [paymentStage, setPaymentStage] = useState<string | null>(null);
@@ -89,6 +109,14 @@ export function StudentView({
 
   const [previewOpen, setPreviewOpen] = useState(false);
   const [liveTicket, setLiveTicket] = useState<OrderRecord | null>(activeOrder);
+
+  useEffect(() => {
+    setPaymentMethod((prev) => {
+      if (prev === 'online' && !supportsOnline) return 'counter';
+      if (prev === 'counter' && !supportsCounter && supportsOnline) return 'online';
+      return prev;
+    });
+  }, [supportsOnline, supportsCounter]);
 
   useEffect(() => {
     setLiveTicket(activeOrder);
@@ -295,9 +323,6 @@ export function StudentView({
         }
       }
 
-      setPaymentStage('Confirming payment...');
-      await new Promise((r) => setTimeout(r, 600));
-
       setPaymentStage('Sending document to shop (0%)...');
       const created = await createOrderWithFile({
         shopSlug: shop.slug,
@@ -308,13 +333,29 @@ export function StudentView({
         copies,
         pageCount: finalPages,
         addonIds: selectedAddonIds,
+        paymentMethod,
         onProgress: (pct) => {
           setPaymentStage(`Sending document to shop (${pct}%)...`);
         },
       });
 
-      setLiveTicket(created);
-      onOrderCreated(created);
+      let confirmedOrder = created;
+      if (paymentMethod === 'online') {
+        setPaymentStage('Starting secure checkout...');
+        const session = await createOrderPaymentSession(created.id);
+
+        setPaymentStage('Complete payment in popup...');
+        const proof = await openOnlineCheckout(
+          session,
+          customerName.trim() || 'Customer'
+        );
+
+        setPaymentStage('Verifying payment...');
+        confirmedOrder = await verifyOrderPayment(created.id, proof);
+      }
+
+      setLiveTicket(confirmedOrder);
+      onOrderCreated(confirmedOrder);
       setSelectedFile(null);
       setFileExt(null);
       setRawPdfBytes(null);
@@ -332,8 +373,15 @@ export function StudentView({
     const stepIndex =
       liveTicket.status === 'ready' ? 2 : liveTicket.status === 'printing' ? 1 : 0;
 
+    const paymentSubtitle =
+      liveTicket.paymentStatus === 'paid'
+        ? 'Paid online'
+        : liveTicket.paymentStatus === 'counter_paid'
+          ? 'Paid at counter'
+          : 'Pay at counter on pickup';
+
     const steps = [
-      { label: 'Order Placed', sub: 'Payment confirmed' },
+      { label: 'Order Placed', sub: paymentSubtitle },
       { label: 'Printing', sub: 'Your document is being printed' },
       { label: 'Ready for Pickup', sub: 'Collect from the shop counter' },
     ];
@@ -439,11 +487,27 @@ export function StudentView({
               </div>
             )}
             <div className="flex items-center justify-between gap-2 border-t border-gray-200 pt-2 mt-2">
-              <span className="font-medium text-gray-700">Amount Paid</span>
+              <span className="font-medium text-gray-700">
+                {liveTicket.paymentStatus === 'counter_pending'
+                  ? 'Pay at Counter'
+                  : 'Amount Paid'}
+              </span>
               <span className="text-sm font-semibold text-gray-900 tabular-nums">
                 {formatInr(liveTicket.totalAmount)}
               </span>
             </div>
+            {liveTicket.paymentStatus === 'paid' && (
+              <div className="flex items-center justify-between gap-2 text-[11px] text-emerald-700">
+                <span>Payment Status</span>
+                <span className="font-semibold">Paid Online (Verified)</span>
+              </div>
+            )}
+            {liveTicket.paymentStatus === 'counter_pending' && shop.upiId && (
+              <div className="flex items-center justify-between gap-2 text-[11px] text-gray-600">
+                <span>Shop UPI ID</span>
+                <span className="font-medium text-gray-900">{shop.upiId}</span>
+              </div>
+            )}
           </div>
 
           {liveTicket.status === 'ready' && (
@@ -881,6 +945,75 @@ export function StudentView({
                   className="w-full rounded-xl border border-gray-200 bg-gray-50 px-3.5 py-2.5 text-base text-gray-900 placeholder:text-gray-400 focus:border-blue-700 focus:bg-white focus:outline-none"
                 />
               </div>
+
+              <div className="pt-2 border-t border-gray-100 space-y-2">
+                <p className="text-xs font-medium text-gray-600">Payment Method</p>
+                {supportsOnline && supportsCounter ? (
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setPaymentMethod('online')}
+                      className={`flex flex-col items-start rounded-xl px-3 py-2.5 text-left transition-all ${
+                        paymentMethod === 'online'
+                          ? 'glass-btn-primary'
+                          : 'glass-btn text-gray-800'
+                      }`}
+                    >
+                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold">
+                        <CreditCard className="h-3.5 w-3.5" />
+                        Pay Online Now
+                      </span>
+                      <span
+                        className={`mt-0.5 text-[11px] ${
+                          paymentMethod === 'online' ? 'text-blue-100' : 'text-gray-500'
+                        }`}
+                      >
+                        UPI, Cards &amp; Netbanking
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setPaymentMethod('counter')}
+                      className={`flex flex-col items-start rounded-xl px-3 py-2.5 text-left transition-all ${
+                        paymentMethod === 'counter'
+                          ? 'glass-btn-primary'
+                          : 'glass-btn text-gray-800'
+                      }`}
+                    >
+                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold">
+                        <Banknote className="h-3.5 w-3.5" />
+                        Pay at Counter
+                      </span>
+                      <span
+                        className={`mt-0.5 text-[11px] ${
+                          paymentMethod === 'counter' ? 'text-blue-100' : 'text-gray-500'
+                        }`}
+                      >
+                        Cash or UPI on pickup
+                      </span>
+                    </button>
+                  </div>
+                ) : supportsOnline ? (
+                  <div className="flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 py-2.5 text-xs text-emerald-900">
+                    <span className="inline-flex items-center gap-1.5 font-medium">
+                      <CreditCard className="h-4 w-4 text-emerald-700" />
+                      Instant Online Payment
+                    </span>
+                    <span className="text-[11px] text-emerald-700">UPI / Cards</span>
+                  </div>
+                ) : (
+                  <div className="flex items-center justify-between rounded-xl border border-gray-200 bg-gray-50 px-3 py-2.5 text-xs text-gray-800">
+                    <span className="inline-flex items-center gap-1.5 font-medium">
+                      <Banknote className="h-4 w-4 text-gray-600" />
+                      Pay at Counter
+                    </span>
+                    <span className="text-[11px] text-gray-500">
+                      {shop.upiId ? `UPI: ${shop.upiId}` : 'Cash or UPI on pickup'}
+                    </span>
+                  </div>
+                )}
+              </div>
             </section>
 
             {submitError && (
@@ -921,7 +1054,11 @@ export function StudentView({
               ) : (
                 <>
                   <ShieldCheck className="h-4 w-4" />
-                  <span>Pay {formatInr(totalAmount)} &amp; Get Token</span>
+                  <span>
+                    {paymentMethod === 'online'
+                      ? `Pay ${formatInr(totalAmount)} & Get Token`
+                      : `Confirm Order • Pay ${formatInr(totalAmount)} at Counter`}
+                  </span>
                 </>
               )}
             </button>

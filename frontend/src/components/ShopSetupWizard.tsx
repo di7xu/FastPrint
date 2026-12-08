@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { Plus, Printer, QrCode, Trash2 } from 'lucide-react';
-import type { ShopConfig } from '../types';
+import type { ShopConfig, ShopPaymentMode } from '../types';
 import { updateShop } from '../services/api';
 import { slugifyShopName } from '../utils/formatters';
+import { PaymentSetupFields } from './PaymentSetupFields';
 
 interface ShopSetupWizardProps {
   onCompleted: (shop: ShopConfig) => void;
@@ -23,6 +24,11 @@ interface DraftAddon {
 export function ShopSetupWizard({ onCompleted }: ShopSetupWizardProps) {
   const [shopName, setShopName] = useState('');
   const [location, setLocation] = useState('');
+  const [paymentMode, setPaymentMode] = useState<ShopPaymentMode>('pay_at_counter');
+  const [upiId, setUpiId] = useState('');
+  const [linkedAccountId, setLinkedAccountId] = useState('');
+  const [merchantKeyId, setMerchantKeyId] = useState('');
+  const [merchantSecret, setMerchantSecret] = useState('');
   const [options, setOptions] = useState<DraftOption[]>([
     { name: '', description: '', singlePrice: '', doublePrice: '' },
   ]);
@@ -67,6 +73,11 @@ export function ShopSetupWizard({ onCompleted }: ShopSetupWizardProps) {
         name: shopName.trim(),
         location: location.trim() || 'Main Counter',
         isOnline: true,
+        paymentMode,
+        upiId: upiId.trim(),
+        razorpayAccountId: linkedAccountId.trim(),
+        razorpayKeyId: merchantKeyId.trim(),
+        razorpayKeySecret: merchantSecret.trim() || undefined,
         printOptions: cleanOptions,
         addons: cleanAddons,
       });
@@ -127,6 +138,22 @@ export function ShopSetupWizard({ onCompleted }: ShopSetupWizardProps) {
               className="w-full rounded-xl border border-gray-200 bg-gray-50 px-3.5 py-2.5 text-sm text-gray-900 focus:border-blue-700 focus:bg-white focus:outline-none"
             />
           </div>
+        </div>
+
+        {/* One-Time Payment Setup */}
+        <div className="border-t border-gray-200 pt-5">
+          <PaymentSetupFields
+            paymentMode={paymentMode}
+            onPaymentModeChange={setPaymentMode}
+            upiId={upiId}
+            onUpiIdChange={setUpiId}
+            merchantKeyId={merchantKeyId}
+            onMerchantKeyIdChange={setMerchantKeyId}
+            merchantSecret={merchantSecret}
+            onMerchantSecretChange={setMerchantSecret}
+            linkedAccountId={linkedAccountId}
+            onLinkedAccountIdChange={setLinkedAccountId}
+          />
         </div>
 
         {/* Print Options & Rates */}

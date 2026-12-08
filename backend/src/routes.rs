@@ -1,4 +1,7 @@
 use crate::db::{Database, NewOrderInput, OrderRecord, ShopConfig, UpdateShopPayload};
+use crate::payments::{
+    create_razorpay_order, resolve_credentials, verify_checkout_signature, verify_hmac_sha256_hex,
+};
 use crate::pdf::count_pdf_pages;
 use crate::printer::{list_windows_printers, print_file_to_windows_printer, PrintJobOptions};
 use crate::storage::FileStorage;
@@ -6,8 +9,9 @@ use crate::updater::{
     check_for_updates, download_and_verify_installer, launch_msi_installer,
     ping_supabase_keepalive,
 };
+use axum::body::Bytes;
 use axum::extract::{Multipart, Path, State};
-use axum::http::{header, HeaderValue, StatusCode};
+use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
@@ -152,6 +156,7 @@ pub async fn create_order(
     let mut copies: i64 = 1;
     let mut client_page_count: i64 = 1;
     let mut addon_ids: Vec<String> = Vec::new();
+    let mut payment_method = String::from("counter");
 
     let mut original_file_name = String::new();
     let mut file_ext = String::new();
@@ -229,6 +234,11 @@ pub async fn create_order(
                         addon_ids = parsed;
                     }
                 }
+                "paymentMethod" => {
+                    if text == "online" {
+                        payment_method = "online".to_string();
+                    }
+                }
                 _ => {}
             }
         }
@@ -284,11 +294,14 @@ pub async fn create_order(
         sides,
         copies,
         addon_ids,
+        payment_method,
     };
 
     match state.db.create_order(input).await {
         Ok(Ok(order)) => {
-            broadcast_order_event(&state.events_tx, "order_created", &order);
+            if order.payment_status != "awaiting_payment" {
+                broadcast_order_event(&state.events_tx, "order_created", &order);
+            }
             (StatusCode::CREATED, Json(order)).into_response()
         }
         Ok(Err(business_err)) => {
@@ -323,6 +336,199 @@ pub async fn update_order_status(
         Ok(None) => json_error(StatusCode::NOT_FOUND, "Order not found"),
         Err(e) => json_error(StatusCode::INTERNAL_SERVER_ERROR, e),
     }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VerifyPaymentPayload {
+    pub razorpay_order_id: String,
+    pub razorpay_payment_id: String,
+    pub razorpay_signature: String,
+}
+
+pub async fn create_order_payment(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+) -> Response {
+    let order = match state.db.get_order(&id).await {
+        Ok(Some(o)) => o,
+        Ok(None) => return json_error(StatusCode::NOT_FOUND, "Order not found"),
+        Err(e) => return json_error(StatusCode::INTERNAL_SERVER_ERROR, e),
+    };
+
+    if order.payment_status == "paid" {
+        return json_error(StatusCode::BAD_REQUEST, "Order is already paid.");
+    }
+
+    let shop = match state.db.get_shop(&order.shop_slug).await {
+        Ok(Some(s)) => s,
+        Ok(None) => return json_error(StatusCode::NOT_FOUND, "Shop not found"),
+        Err(e) => return json_error(StatusCode::INTERNAL_SERVER_ERROR, e),
+    };
+
+    let raw_creds = match state.db.get_shop_payment_credentials(&order.shop_slug).await {
+        Ok(Some(c)) => c,
+        Ok(None) => return json_error(StatusCode::NOT_FOUND, "Shop not found"),
+        Err(e) => return json_error(StatusCode::INTERNAL_SERVER_ERROR, e),
+    };
+
+    let resolved = match resolve_credentials(&raw_creds) {
+        Ok(c) => c,
+        Err(msg) => return json_error(StatusCode::BAD_REQUEST, msg),
+    };
+
+    let session = match create_razorpay_order(&order, &shop.name, &resolved).await {
+        Ok(s) => s,
+        Err(err) => return json_error(StatusCode::BAD_GATEWAY, err),
+    };
+
+    if let Err(err) = state
+        .db
+        .set_order_razorpay_order_id(&order.id, &session.razorpay_order_id, &session.settled_to)
+        .await
+    {
+        return json_error(StatusCode::INTERNAL_SERVER_ERROR, err);
+    }
+
+    Json(session).into_response()
+}
+
+pub async fn verify_order_payment(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+    Json(payload): Json<VerifyPaymentPayload>,
+) -> Response {
+    let order = match state.db.get_order(&id).await {
+        Ok(Some(o)) => o,
+        Ok(None) => return json_error(StatusCode::NOT_FOUND, "Order not found"),
+        Err(e) => return json_error(StatusCode::INTERNAL_SERVER_ERROR, e),
+    };
+
+    if order.payment_status == "paid" {
+        return Json(order).into_response();
+    }
+
+    if order.razorpay_order_id.trim().is_empty()
+        || order.razorpay_order_id != payload.razorpay_order_id.trim()
+    {
+        return json_error(
+            StatusCode::BAD_REQUEST,
+            "Payment reference does not match this print order.",
+        );
+    }
+
+    let raw_creds = match state.db.get_shop_payment_credentials(&order.shop_slug).await {
+        Ok(Some(c)) => c,
+        Ok(None) => return json_error(StatusCode::NOT_FOUND, "Shop not found"),
+        Err(e) => return json_error(StatusCode::INTERNAL_SERVER_ERROR, e),
+    };
+
+    let resolved = match resolve_credentials(&raw_creds) {
+        Ok(c) => c,
+        Err(msg) => return json_error(StatusCode::BAD_REQUEST, msg),
+    };
+
+    if !verify_checkout_signature(
+        &payload.razorpay_order_id,
+        &payload.razorpay_payment_id,
+        &payload.razorpay_signature,
+        &resolved.key_secret,
+    ) {
+        return json_error(
+            StatusCode::BAD_REQUEST,
+            "Payment signature could not be verified.",
+        );
+    }
+
+    match state
+        .db
+        .mark_order_paid(&order.id, "paid", Some(payload.razorpay_payment_id.trim()))
+        .await
+    {
+        Ok(Some((updated, newly_paid))) => {
+            if newly_paid {
+                broadcast_order_event(&state.events_tx, "order_created", &updated);
+            }
+            Json(updated).into_response()
+        }
+        Ok(None) => json_error(StatusCode::NOT_FOUND, "Order not found"),
+        Err(e) => json_error(StatusCode::INTERNAL_SERVER_ERROR, e),
+    }
+}
+
+pub async fn mark_order_counter_paid(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+) -> Response {
+    match state.db.mark_order_paid(&id, "counter_paid", None).await {
+        Ok(Some((updated, _))) => {
+            broadcast_order_event(&state.events_tx, "order_updated", &updated);
+            Json(updated).into_response()
+        }
+        Ok(None) => json_error(StatusCode::NOT_FOUND, "Order not found"),
+        Err(e) => json_error(StatusCode::INTERNAL_SERVER_ERROR, e),
+    }
+}
+
+pub async fn razorpay_webhook(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    let webhook_secret = std::env::var("RAZORPAY_WEBHOOK_SECRET").unwrap_or_default();
+    if webhook_secret.trim().is_empty() {
+        return json_error(StatusCode::SERVICE_UNAVAILABLE, "Webhook secret is not set");
+    }
+
+    let sig = headers
+        .get("x-razorpay-signature")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("");
+
+    if !verify_hmac_sha256_hex(&body, sig, &webhook_secret) {
+        return json_error(StatusCode::BAD_REQUEST, "Invalid webhook signature");
+    }
+
+    let Ok(event_json) = serde_json::from_slice::<serde_json::Value>(&body) else {
+        return json_error(StatusCode::BAD_REQUEST, "Invalid JSON payload");
+    };
+
+    let event_name = event_json["event"].as_str().unwrap_or("");
+    if matches!(event_name, "order.paid" | "payment.captured") {
+        let payment_entity = &event_json["payload"]["payment"]["entity"];
+        let order_entity = &event_json["payload"]["order"]["entity"];
+
+        let rzp_order_id = order_entity["id"]
+            .as_str()
+            .or_else(|| payment_entity["order_id"].as_str())
+            .unwrap_or("")
+            .trim();
+        let rzp_payment_id = payment_entity["id"].as_str().unwrap_or("").trim();
+
+        if !rzp_order_id.is_empty() {
+            if let Ok(Some(order_id)) = state.db.find_order_id_by_razorpay_order_id(rzp_order_id).await {
+                if let Ok(Some((updated, newly_paid))) = state
+                    .db
+                    .mark_order_paid(
+                        &order_id,
+                        "paid",
+                        if rzp_payment_id.is_empty() {
+                            None
+                        } else {
+                            Some(rzp_payment_id)
+                        },
+                    )
+                    .await
+                {
+                    if newly_paid {
+                        broadcast_order_event(&state.events_tx, "order_created", &updated);
+                    }
+                }
+            }
+        }
+    }
+
+    Json(serde_json::json!({ "ok": true })).into_response()
 }
 
 pub async fn stream_order_file(

@@ -1238,6 +1238,8 @@ dependencies = [
  "chrono",
  "dotenvy",
  "futures",
+ "hex",
+ "hmac",
  "lopdf",
  "reqwest",
  "rusqlite",

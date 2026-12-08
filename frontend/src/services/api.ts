@@ -3,8 +3,10 @@ import type {
   NetworkInfo,
   OrderRecord,
   OrderStatus,
+  PaymentSessionResponse,
   PrintJobPayload,
   ShopConfig,
+  ShopPaymentMode,
   UpdateCheckResult,
   WindowsPrinter,
 } from '../types';
@@ -19,6 +21,12 @@ export interface UpdateShopInput {
   name: string;
   location: string;
   isOnline: boolean;
+  paymentMode?: ShopPaymentMode;
+  upiId?: string;
+  razorpayAccountId?: string;
+  razorpayKeyId?: string;
+  razorpayKeySecret?: string;
+  clearKeySecret?: boolean;
   printOptions: Array<{
     id?: string;
     name: string;
@@ -90,6 +98,7 @@ export function createOrderWithFile(params: {
   copies: number;
   pageCount: number;
   addonIds: string[];
+  paymentMethod?: 'counter' | 'online';
   onProgress?: (percent: number) => void;
 }): Promise<OrderRecord> {
   const form = new FormData();
@@ -100,6 +109,7 @@ export function createOrderWithFile(params: {
   form.append('copies', String(params.copies));
   form.append('pageCount', String(params.pageCount));
   form.append('addonIds', JSON.stringify(params.addonIds));
+  form.append('paymentMethod', params.paymentMethod || 'counter');
 
   return new Promise<OrderRecord>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
@@ -191,5 +201,35 @@ export async function installAppUpdate(filePath: string): Promise<{ started: boo
     body: JSON.stringify({ filePath }),
   });
   return handleJson<{ started: boolean; message: string }>(res);
+}
+
+export async function createOrderPaymentSession(orderId: string): Promise<PaymentSessionResponse> {
+  const res = await fetch(apiUrl(`/api/orders/${encodeURIComponent(orderId)}/create-payment`), {
+    method: 'POST',
+  });
+  return handleJson<PaymentSessionResponse>(res);
+}
+
+export async function verifyOrderPayment(
+  orderId: string,
+  payload: {
+    razorpayOrderId: string;
+    razorpayPaymentId: string;
+    razorpaySignature: string;
+  }
+): Promise<OrderRecord> {
+  const res = await fetch(apiUrl(`/api/orders/${encodeURIComponent(orderId)}/verify-payment`), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return handleJson<OrderRecord>(res);
+}
+
+export async function markOrderCounterPaid(orderId: string): Promise<OrderRecord> {
+  const res = await fetch(apiUrl(`/api/orders/${encodeURIComponent(orderId)}/mark-paid`), {
+    method: 'POST',
+  });
+  return handleJson<OrderRecord>(res);
 }
 

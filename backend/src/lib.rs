@@ -1,4 +1,5 @@
 pub mod db;
+pub mod payments;
 pub mod pdf;
 pub mod printer;
 pub mod routes;
@@ -11,9 +12,10 @@ use axum::routing::{get, patch, post};
 use axum::Router;
 use db::Database;
 use routes::{
-    check_app_update, create_order, download_app_update, get_order, get_shop, health,
-    install_app_update, list_orders, list_printers, list_shops, network_info, print_order,
-    sse_events, stream_order_file, supabase_keepalive, update_order_status, update_shop,
+    check_app_update, create_order, create_order_payment, download_app_update, get_order,
+    get_shop, health, install_app_update, list_orders, list_printers, list_shops,
+    mark_order_counter_paid, network_info, print_order, razorpay_webhook, sse_events,
+    stream_order_file, supabase_keepalive, update_order_status, update_shop, verify_order_payment,
     AppState,
 };
 use std::net::SocketAddr;
@@ -61,6 +63,10 @@ pub async fn start_server(
         .route("/api/orders/{id}", get(get_order))
         .route("/api/orders/{id}/status", patch(update_order_status))
         .route("/api/orders/{id}/print", post(print_order))
+        .route("/api/orders/{id}/create-payment", post(create_order_payment))
+        .route("/api/orders/{id}/verify-payment", post(verify_order_payment))
+        .route("/api/orders/{id}/mark-paid", post(mark_order_counter_paid))
+        .route("/api/payments/webhook", post(razorpay_webhook))
         .route("/api/printers", get(list_printers))
         .route("/api/files/{id}", get(stream_order_file))
         .route("/api/events/{slug}", get(sse_events))

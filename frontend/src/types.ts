@@ -14,11 +14,19 @@ export interface Addon {
   sortOrder: number;
 }
 
+export type ShopPaymentMode = 'pay_at_counter' | 'online_razorpay' | 'both';
+
 export interface ShopConfig {
   slug: string;
   name: string;
   location: string;
   isOnline: boolean;
+  paymentMode: ShopPaymentMode;
+  upiId: string;
+  razorpayAccountId: string;
+  razorpayKeyId: string;
+  hasKeySecret: boolean;
+  onlinePaymentReady: boolean;
   printOptions: PrintOption[];
   addons: Addon[];
 }
@@ -46,8 +54,25 @@ export interface OrderRecord {
   addons: OrderAddon[];
   totalAmount: number;
   status: OrderStatus;
+  paymentMethod: 'counter' | 'online';
+  paymentStatus: 'awaiting_payment' | 'paid' | 'counter_pending' | 'counter_paid';
+  razorpayOrderId: string;
+  razorpayPaymentId: string;
+  settledTo: string;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface PaymentSessionResponse {
+  orderId: string;
+  razorpayOrderId: string;
+  keyId: string;
+  amountPaise: number;
+  currency: string;
+  shopName: string;
+  customerName: string;
+  token: string;
+  settledTo: string;
 }
 
 export interface NetworkInfo {

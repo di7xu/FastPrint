@@ -41,8 +41,23 @@ pub struct ShopConfig {
     pub name: String,
     pub location: String,
     pub is_online: bool,
+    pub payment_mode: String,
+    pub upi_id: String,
+    pub razorpay_account_id: String,
+    pub razorpay_key_id: String,
+    pub has_key_secret: bool,
+    pub online_payment_ready: bool,
     pub print_options: Vec<PrintOption>,
     pub addons: Vec<Addon>,
+}
+
+#[derive(Debug, Clone)]
+pub struct ShopPaymentCredentials {
+    pub payment_mode: String,
+    pub upi_id: String,
+    pub razorpay_account_id: String,
+    pub razorpay_key_id: String,
+    pub razorpay_key_secret: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -70,6 +85,11 @@ pub struct OrderRecord {
     pub addons: Vec<OrderAddon>,
     pub total_amount: f64,
     pub status: String,
+    pub payment_method: String,
+    pub payment_status: String,
+    pub razorpay_order_id: String,
+    pub razorpay_payment_id: String,
+    pub settled_to: String,
     pub created_at: String,
     pub updated_at: String,
 }
@@ -80,8 +100,41 @@ pub struct UpdateShopPayload {
     pub name: String,
     pub location: String,
     pub is_online: bool,
+    #[serde(default = "default_payment_mode")]
+    pub payment_mode: String,
+    #[serde(default)]
+    pub upi_id: String,
+    #[serde(default)]
+    pub razorpay_account_id: String,
+    #[serde(default)]
+    pub razorpay_key_id: String,
+    #[serde(default)]
+    pub razorpay_key_secret: Option<String>,
+    #[serde(default)]
+    pub clear_key_secret: bool,
     pub print_options: Vec<PrintOptionInput>,
     pub addons: Vec<AddonInput>,
+}
+
+fn default_payment_mode() -> String {
+    "pay_at_counter".to_string()
+}
+
+pub fn normalize_payment_mode(raw: &str) -> String {
+    match raw.trim() {
+        "online_razorpay" | "both" | "pay_at_counter" => raw.trim().to_string(),
+        _ => "pay_at_counter".to_string(),
+    }
+}
+
+pub fn platform_razorpay_configured() -> bool {
+    let key = std::env::var("RAZORPAY_KEY_ID").unwrap_or_default();
+    let sec = std::env::var("RAZORPAY_KEY_SECRET").unwrap_or_default();
+    !key.trim().is_empty() && !sec.trim().is_empty()
+}
+
+pub fn is_online_payment_ready(key_id: &str, key_secret: &str) -> bool {
+    (!key_id.trim().is_empty() && !key_secret.trim().is_empty()) || platform_razorpay_configured()
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -114,6 +167,7 @@ pub struct NewOrderInput {
     pub sides: String,
     pub copies: i64,
     pub addon_ids: Vec<String>,
+    pub payment_method: String,
 }
 
 impl Database {
@@ -170,8 +224,18 @@ impl Database {
                 location TEXT NOT NULL,
                 is_online BIGINT NOT NULL DEFAULT 1,
                 next_token_seq BIGINT NOT NULL DEFAULT 101,
+                payment_mode TEXT NOT NULL DEFAULT 'pay_at_counter',
+                upi_id TEXT NOT NULL DEFAULT '',
+                razorpay_account_id TEXT NOT NULL DEFAULT '',
+                razorpay_key_id TEXT NOT NULL DEFAULT '',
+                razorpay_key_secret TEXT NOT NULL DEFAULT '',
                 updated_at TEXT NOT NULL
             )",
+            "ALTER TABLE shops ADD COLUMN IF NOT EXISTS payment_mode TEXT NOT NULL DEFAULT 'pay_at_counter'",
+            "ALTER TABLE shops ADD COLUMN IF NOT EXISTS upi_id TEXT NOT NULL DEFAULT ''",
+            "ALTER TABLE shops ADD COLUMN IF NOT EXISTS razorpay_account_id TEXT NOT NULL DEFAULT ''",
+            "ALTER TABLE shops ADD COLUMN IF NOT EXISTS razorpay_key_id TEXT NOT NULL DEFAULT ''",
+            "ALTER TABLE shops ADD COLUMN IF NOT EXISTS razorpay_key_secret TEXT NOT NULL DEFAULT ''",
             "CREATE TABLE IF NOT EXISTS print_options (
                 id TEXT PRIMARY KEY,
                 shop_slug TEXT NOT NULL REFERENCES shops(slug) ON DELETE CASCADE,
@@ -204,9 +268,19 @@ impl Database {
                 addons_json TEXT NOT NULL DEFAULT '[]',
                 total_amount DOUBLE PRECISION NOT NULL,
                 status TEXT NOT NULL,
+                payment_method TEXT NOT NULL DEFAULT 'counter',
+                payment_status TEXT NOT NULL DEFAULT 'counter_pending',
+                razorpay_order_id TEXT NOT NULL DEFAULT '',
+                razorpay_payment_id TEXT NOT NULL DEFAULT '',
+                settled_to TEXT NOT NULL DEFAULT '',
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL
             )",
+            "ALTER TABLE orders ADD COLUMN IF NOT EXISTS payment_method TEXT NOT NULL DEFAULT 'counter'",
+            "ALTER TABLE orders ADD COLUMN IF NOT EXISTS payment_status TEXT NOT NULL DEFAULT 'counter_pending'",
+            "ALTER TABLE orders ADD COLUMN IF NOT EXISTS razorpay_order_id TEXT NOT NULL DEFAULT ''",
+            "ALTER TABLE orders ADD COLUMN IF NOT EXISTS razorpay_payment_id TEXT NOT NULL DEFAULT ''",
+            "ALTER TABLE orders ADD COLUMN IF NOT EXISTS settled_to TEXT NOT NULL DEFAULT ''",
         ];
 
         for stmt in ddl_statements {
@@ -231,6 +305,11 @@ impl Database {
                 location TEXT NOT NULL,
                 is_online INTEGER NOT NULL DEFAULT 1,
                 next_token_seq INTEGER NOT NULL DEFAULT 101,
+                payment_mode TEXT NOT NULL DEFAULT 'pay_at_counter',
+                upi_id TEXT NOT NULL DEFAULT '',
+                razorpay_account_id TEXT NOT NULL DEFAULT '',
+                razorpay_key_id TEXT NOT NULL DEFAULT '',
+                razorpay_key_secret TEXT NOT NULL DEFAULT '',
                 updated_at TEXT NOT NULL
             );
 
@@ -268,11 +347,59 @@ impl Database {
                 addons_json TEXT NOT NULL DEFAULT '[]',
                 total_amount REAL NOT NULL,
                 status TEXT NOT NULL,
+                payment_method TEXT NOT NULL DEFAULT 'counter',
+                payment_status TEXT NOT NULL DEFAULT 'counter_pending',
+                razorpay_order_id TEXT NOT NULL DEFAULT '',
+                razorpay_payment_id TEXT NOT NULL DEFAULT '',
+                settled_to TEXT NOT NULL DEFAULT '',
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL
             );",
         )?;
 
+        Self::ensure_sqlite_columns(
+            &conn,
+            "shops",
+            &[
+                ("payment_mode", "TEXT NOT NULL DEFAULT 'pay_at_counter'"),
+                ("upi_id", "TEXT NOT NULL DEFAULT ''"),
+                ("razorpay_account_id", "TEXT NOT NULL DEFAULT ''"),
+                ("razorpay_key_id", "TEXT NOT NULL DEFAULT ''"),
+                ("razorpay_key_secret", "TEXT NOT NULL DEFAULT ''"),
+            ],
+        )?;
+        Self::ensure_sqlite_columns(
+            &conn,
+            "orders",
+            &[
+                ("payment_method", "TEXT NOT NULL DEFAULT 'counter'"),
+                ("payment_status", "TEXT NOT NULL DEFAULT 'counter_pending'"),
+                ("razorpay_order_id", "TEXT NOT NULL DEFAULT ''"),
+                ("razorpay_payment_id", "TEXT NOT NULL DEFAULT ''"),
+                ("settled_to", "TEXT NOT NULL DEFAULT ''"),
+            ],
+        )?;
+
+        Ok(())
+    }
+
+    fn ensure_sqlite_columns(
+        conn: &Connection,
+        table: &str,
+        cols: &[(&str, &str)],
+    ) -> Result<(), rusqlite::Error> {
+        let mut stmt = conn.prepare(&format!("PRAGMA table_info({})", table))?;
+        let existing: Vec<String> = stmt
+            .query_map([], |r| r.get::<_, String>(1))?
+            .collect::<Result<Vec<_>, _>>()?;
+        for (col_name, col_def) in cols {
+            if !existing.iter().any(|c| c == col_name) {
+                conn.execute(
+                    &format!("ALTER TABLE {} ADD COLUMN {} {}", table, col_name, col_def),
+                    [],
+                )?;
+            }
+        }
         Ok(())
     }
 
@@ -322,7 +449,9 @@ impl Database {
                 let conn = arc_conn.lock().unwrap();
                 let shop_row = conn
                     .query_row(
-                        "SELECT slug, name, location, is_online FROM shops WHERE slug = ?1",
+                        "SELECT slug, name, location, is_online, payment_mode, upi_id,
+                                razorpay_account_id, razorpay_key_id, razorpay_key_secret
+                         FROM shops WHERE slug = ?1",
                         params![slug],
                         |row| {
                             Ok((
@@ -330,13 +459,29 @@ impl Database {
                                 row.get::<_, String>(1)?,
                                 row.get::<_, String>(2)?,
                                 row.get::<_, i64>(3)? != 0,
+                                row.get::<_, String>(4)?,
+                                row.get::<_, String>(5)?,
+                                row.get::<_, String>(6)?,
+                                row.get::<_, String>(7)?,
+                                row.get::<_, String>(8)?,
                             ))
                         },
                     )
                     .optional()
                     .map_err(|e| e.to_string())?;
 
-                let Some((slug, name, location, is_online)) = shop_row else {
+                let Some((
+                    slug,
+                    name,
+                    location,
+                    is_online,
+                    payment_mode,
+                    upi_id,
+                    razorpay_account_id,
+                    razorpay_key_id,
+                    razorpay_key_secret,
+                )) = shop_row
+                else {
                     return Ok(None);
                 };
 
@@ -385,13 +530,21 @@ impl Database {
                     name,
                     location,
                     is_online,
+                    payment_mode: normalize_payment_mode(&payment_mode),
+                    upi_id,
+                    razorpay_account_id,
+                    online_payment_ready: is_online_payment_ready(&razorpay_key_id, &razorpay_key_secret),
+                    has_key_secret: !razorpay_key_secret.trim().is_empty(),
+                    razorpay_key_id,
                     print_options,
                     addons,
                 }))
             }
             Self::Postgres(pool) => {
                 let row_opt = sqlx::query(
-                    "SELECT slug, name, location, is_online FROM shops WHERE slug = $1",
+                    "SELECT slug, name, location, is_online, payment_mode, upi_id,
+                            razorpay_account_id, razorpay_key_id, razorpay_key_secret
+                     FROM shops WHERE slug = $1",
                 )
                 .bind(slug)
                 .fetch_optional(pool)
@@ -406,6 +559,11 @@ impl Database {
                 let name: String = row.try_get(1).map_err(|e| e.to_string())?;
                 let location: String = row.try_get(2).map_err(|e| e.to_string())?;
                 let is_online_num: i64 = row.try_get(3).map_err(|e| e.to_string())?;
+                let payment_mode: String = row.try_get(4).map_err(|e| e.to_string())?;
+                let upi_id: String = row.try_get(5).map_err(|e| e.to_string())?;
+                let razorpay_account_id: String = row.try_get(6).map_err(|e| e.to_string())?;
+                let razorpay_key_id: String = row.try_get(7).map_err(|e| e.to_string())?;
+                let razorpay_key_secret: String = row.try_get(8).map_err(|e| e.to_string())?;
 
                 let opt_rows = sqlx::query(
                     "SELECT id, name, description, single_price, double_price, sort_order
@@ -452,6 +610,12 @@ impl Database {
                     name,
                     location,
                     is_online: is_online_num != 0,
+                    payment_mode: normalize_payment_mode(&payment_mode),
+                    upi_id,
+                    razorpay_account_id,
+                    online_payment_ready: is_online_payment_ready(&razorpay_key_id, &razorpay_key_secret),
+                    has_key_secret: !razorpay_key_secret.trim().is_empty(),
+                    razorpay_key_id,
                     print_options,
                     addons,
                 }))
@@ -462,6 +626,15 @@ impl Database {
     pub async fn upsert_shop(&self, slug: &str, payload: UpdateShopPayload) -> Result<ShopConfig, String> {
         let now = Utc::now().to_rfc3339();
         let is_online_int: i64 = if payload.is_online { 1 } else { 0 };
+        let payment_mode = normalize_payment_mode(&payload.payment_mode);
+        let upi_id = payload.upi_id.trim().to_string();
+        let rzp_account_id = payload.razorpay_account_id.trim().to_string();
+        let rzp_key_id = payload.razorpay_key_id.trim().to_string();
+        let next_secret = payload
+            .razorpay_key_secret
+            .as_deref()
+            .map(str::trim)
+            .unwrap_or("");
 
         match self {
             Self::Sqlite(arc_conn) => {
@@ -469,19 +642,51 @@ impl Database {
                     let mut conn = arc_conn.lock().unwrap();
                     let tx = conn.transaction().map_err(|e| e.to_string())?;
 
+                    let existing_secret: String = tx
+                        .query_row(
+                            "SELECT razorpay_key_secret FROM shops WHERE slug = ?1",
+                            params![slug],
+                            |r| r.get(0),
+                        )
+                        .optional()
+                        .map_err(|e| e.to_string())?
+                        .unwrap_or_default();
+
+                    let resolved_secret = if payload.clear_key_secret {
+                        String::new()
+                    } else if !next_secret.is_empty() {
+                        next_secret.to_string()
+                    } else {
+                        existing_secret
+                    };
+
                     tx.execute(
-                        "INSERT INTO shops (slug, name, location, is_online, next_token_seq, updated_at)
-                         VALUES (?1, ?2, ?3, ?4, 101, ?5)
+                        "INSERT INTO shops (
+                            slug, name, location, is_online, next_token_seq,
+                            payment_mode, upi_id, razorpay_account_id, razorpay_key_id, razorpay_key_secret,
+                            updated_at
+                         )
+                         VALUES (?1, ?2, ?3, ?4, 101, ?5, ?6, ?7, ?8, ?9, ?10)
                          ON CONFLICT(slug) DO UPDATE SET
                            name = excluded.name,
                            location = excluded.location,
                            is_online = excluded.is_online,
+                           payment_mode = excluded.payment_mode,
+                           upi_id = excluded.upi_id,
+                           razorpay_account_id = excluded.razorpay_account_id,
+                           razorpay_key_id = excluded.razorpay_key_id,
+                           razorpay_key_secret = excluded.razorpay_key_secret,
                            updated_at = excluded.updated_at",
                         params![
                             slug,
                             payload.name.trim(),
                             payload.location.trim(),
                             is_online_int,
+                            payment_mode,
+                            upi_id,
+                            rzp_account_id,
+                            rzp_key_id,
+                            resolved_secret,
                             now
                         ],
                     )
@@ -540,19 +745,50 @@ impl Database {
             Self::Postgres(pool) => {
                 let mut tx = pool.begin().await.map_err(|e| e.to_string())?;
 
+                let existing_secret: String = sqlx::query_scalar(
+                    "SELECT razorpay_key_secret FROM shops WHERE slug = $1",
+                )
+                .bind(slug)
+                .fetch_optional(&mut *tx)
+                .await
+                .map_err(|e| e.to_string())?
+                .unwrap_or_default();
+
+                let resolved_secret = if payload.clear_key_secret {
+                    String::new()
+                } else if !next_secret.is_empty() {
+                    next_secret.to_string()
+                } else {
+                    existing_secret
+                };
+
                 sqlx::query(
-                    "INSERT INTO shops (slug, name, location, is_online, next_token_seq, updated_at)
-                     VALUES ($1, $2, $3, $4, 101, $5)
+                    "INSERT INTO shops (
+                        slug, name, location, is_online, next_token_seq,
+                        payment_mode, upi_id, razorpay_account_id, razorpay_key_id, razorpay_key_secret,
+                        updated_at
+                     )
+                     VALUES ($1, $2, $3, $4, 101, $5, $6, $7, $8, $9, $10)
                      ON CONFLICT(slug) DO UPDATE SET
                        name = EXCLUDED.name,
                        location = EXCLUDED.location,
                        is_online = EXCLUDED.is_online,
+                       payment_mode = EXCLUDED.payment_mode,
+                       upi_id = EXCLUDED.upi_id,
+                       razorpay_account_id = EXCLUDED.razorpay_account_id,
+                       razorpay_key_id = EXCLUDED.razorpay_key_id,
+                       razorpay_key_secret = EXCLUDED.razorpay_key_secret,
                        updated_at = EXCLUDED.updated_at",
                 )
                 .bind(slug)
                 .bind(payload.name.trim())
                 .bind(payload.location.trim())
                 .bind(is_online_int)
+                .bind(&payment_mode)
+                .bind(&upi_id)
+                .bind(&rzp_account_id)
+                .bind(&rzp_key_id)
+                .bind(&resolved_secret)
                 .bind(&now)
                 .execute(&mut *tx)
                 .await
@@ -624,16 +860,16 @@ impl Database {
                 let mut conn = arc_conn.lock().unwrap();
                 let tx = conn.transaction().map_err(|e| e.to_string())?;
 
-                let shop_row: Option<(i64, i64)> = tx
+                let shop_row: Option<(i64, i64, String)> = tx
                     .query_row(
-                        "SELECT is_online, next_token_seq FROM shops WHERE slug = ?1",
+                        "SELECT is_online, next_token_seq, payment_mode FROM shops WHERE slug = ?1",
                         params![input.shop_slug],
-                        |r| Ok((r.get(0)?, r.get(1)?)),
+                        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
                     )
                     .optional()
                     .map_err(|e| e.to_string())?;
 
-                let Some((is_online, next_seq)) = shop_row else {
+                let Some((is_online, next_seq, shop_payment_mode)) = shop_row else {
                     return Ok(Err("Shop not found".to_string()));
                 };
 
@@ -643,6 +879,28 @@ impl Database {
                             .to_string(),
                     ));
                 }
+
+                let method = if input.payment_method == "online" {
+                    "online".to_string()
+                } else {
+                    "counter".to_string()
+                };
+                if shop_payment_mode == "online_razorpay" && method != "online" {
+                    return Ok(Err(
+                        "This shop accepts online payment before queueing your print."
+                            .to_string(),
+                    ));
+                }
+                let initial_payment_status = if method == "online" {
+                    "awaiting_payment".to_string()
+                } else {
+                    "counter_pending".to_string()
+                };
+                let initial_settled_to = if method == "online" {
+                    String::new()
+                } else {
+                    "counter".to_string()
+                };
 
                 let opt_row: Option<(String, f64, f64)> = tx
                     .query_row(
@@ -709,8 +967,9 @@ impl Database {
                     "INSERT INTO orders (
                         id, shop_slug, token, customer_name, file_name, file_ext, stored_file_path,
                         file_size_bytes, page_count, print_option_name, sides, copies, addons_json,
-                        total_amount, status, created_at, updated_at
-                    ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, 'placed', ?15, ?15)",
+                        total_amount, status, payment_method, payment_status, razorpay_order_id,
+                        razorpay_payment_id, settled_to, created_at, updated_at
+                    ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, 'placed', ?15, ?16, '', '', ?17, ?18, ?18)",
                     params![
                         order_id,
                         input.shop_slug,
@@ -726,6 +985,9 @@ impl Database {
                         copies,
                         addons_json,
                         total_rounded,
+                        method,
+                        initial_payment_status,
+                        initial_settled_to,
                         now
                     ],
                 )
@@ -749,6 +1011,11 @@ impl Database {
                     addons: selected_addons,
                     total_amount: total_rounded,
                     status: "placed".to_string(),
+                    payment_method: method,
+                    payment_status: initial_payment_status,
+                    razorpay_order_id: String::new(),
+                    razorpay_payment_id: String::new(),
+                    settled_to: initial_settled_to,
                     created_at: now.clone(),
                     updated_at: now,
                 }))
@@ -757,7 +1024,7 @@ impl Database {
                 let mut tx = pool.begin().await.map_err(|e| e.to_string())?;
 
                 let shop_row = sqlx::query(
-                    "SELECT is_online, next_token_seq FROM shops WHERE slug = $1 FOR UPDATE",
+                    "SELECT is_online, next_token_seq, payment_mode FROM shops WHERE slug = $1 FOR UPDATE",
                 )
                 .bind(&input.shop_slug)
                 .fetch_optional(&mut *tx)
@@ -769,6 +1036,7 @@ impl Database {
                 };
                 let is_online: i64 = s_row.try_get(0).map_err(|e| e.to_string())?;
                 let next_seq: i64 = s_row.try_get(1).map_err(|e| e.to_string())?;
+                let shop_payment_mode: String = s_row.try_get(2).map_err(|e| e.to_string())?;
 
                 if is_online == 0 {
                     return Ok(Err(
@@ -776,6 +1044,28 @@ impl Database {
                             .to_string(),
                     ));
                 }
+
+                let method = if input.payment_method == "online" {
+                    "online".to_string()
+                } else {
+                    "counter".to_string()
+                };
+                if shop_payment_mode == "online_razorpay" && method != "online" {
+                    return Ok(Err(
+                        "This shop accepts online payment before queueing your print."
+                            .to_string(),
+                    ));
+                }
+                let initial_payment_status = if method == "online" {
+                    "awaiting_payment".to_string()
+                } else {
+                    "counter_pending".to_string()
+                };
+                let initial_settled_to = if method == "online" {
+                    String::new()
+                } else {
+                    "counter".to_string()
+                };
 
                 let opt_row = sqlx::query(
                     "SELECT name, single_price, double_price FROM print_options WHERE id = $1 AND shop_slug = $2",
@@ -848,8 +1138,9 @@ impl Database {
                     "INSERT INTO orders (
                         id, shop_slug, token, customer_name, file_name, file_ext, stored_file_path,
                         file_size_bytes, page_count, print_option_name, sides, copies, addons_json,
-                        total_amount, status, created_at, updated_at
-                    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, 'placed', $15, $15)",
+                        total_amount, status, payment_method, payment_status, razorpay_order_id,
+                        razorpay_payment_id, settled_to, created_at, updated_at
+                    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, 'placed', $15, $16, '', '', $17, $18, $18)",
                 )
                 .bind(&order_id)
                 .bind(&input.shop_slug)
@@ -865,6 +1156,9 @@ impl Database {
                 .bind(copies)
                 .bind(&addons_json)
                 .bind(total_rounded)
+                .bind(&method)
+                .bind(&initial_payment_status)
+                .bind(&initial_settled_to)
                 .bind(&now)
                 .execute(&mut *tx)
                 .await
@@ -888,6 +1182,11 @@ impl Database {
                     addons: selected_addons,
                     total_amount: total_rounded,
                     status: "placed".to_string(),
+                    payment_method: method,
+                    payment_status: initial_payment_status,
+                    razorpay_order_id: String::new(),
+                    razorpay_payment_id: String::new(),
+                    settled_to: initial_settled_to,
                     created_at: now.clone(),
                     updated_at: now,
                 }))
@@ -903,8 +1202,11 @@ impl Database {
                     .prepare(
                         "SELECT id, shop_slug, token, customer_name, file_name, file_ext, stored_file_path,
                                 file_size_bytes, page_count, print_option_name, sides, copies, addons_json,
-                                total_amount, status, created_at, updated_at
-                         FROM orders WHERE shop_slug = ?1 ORDER BY created_at DESC",
+                                total_amount, status, created_at, updated_at,
+                                payment_method, payment_status, razorpay_order_id, razorpay_payment_id, settled_to
+                         FROM orders
+                         WHERE shop_slug = ?1 AND payment_status != 'awaiting_payment'
+                         ORDER BY created_at DESC",
                     )
                     .map_err(|e| e.to_string())?;
                 let rows = stmt
@@ -918,8 +1220,11 @@ impl Database {
                 let rows = sqlx::query(
                     "SELECT id, shop_slug, token, customer_name, file_name, file_ext, stored_file_path,
                             file_size_bytes, page_count, print_option_name, sides, copies, addons_json,
-                            total_amount, status, created_at, updated_at
-                     FROM orders WHERE shop_slug = $1 ORDER BY created_at DESC",
+                            total_amount, status, created_at, updated_at,
+                            payment_method, payment_status, razorpay_order_id, razorpay_payment_id, settled_to
+                     FROM orders
+                     WHERE shop_slug = $1 AND payment_status != 'awaiting_payment'
+                     ORDER BY created_at DESC",
                 )
                 .bind(shop_slug)
                 .fetch_all(pool)
@@ -938,7 +1243,8 @@ impl Database {
                 conn.query_row(
                     "SELECT id, shop_slug, token, customer_name, file_name, file_ext, stored_file_path,
                             file_size_bytes, page_count, print_option_name, sides, copies, addons_json,
-                            total_amount, status, created_at, updated_at
+                            total_amount, status, created_at, updated_at,
+                            payment_method, payment_status, razorpay_order_id, razorpay_payment_id, settled_to
                      FROM orders WHERE id = ?1",
                     params![order_id],
                     Self::map_sqlite_order,
@@ -950,7 +1256,8 @@ impl Database {
                 let row_opt = sqlx::query(
                     "SELECT id, shop_slug, token, customer_name, file_name, file_ext, stored_file_path,
                             file_size_bytes, page_count, print_option_name, sides, copies, addons_json,
-                            total_amount, status, created_at, updated_at
+                            total_amount, status, created_at, updated_at,
+                            payment_method, payment_status, razorpay_order_id, razorpay_payment_id, settled_to
                      FROM orders WHERE id = $1",
                 )
                 .bind(order_id)
@@ -1023,7 +1330,12 @@ impl Database {
 
                     let deleted = if new_status == "ready" {
                         tx.execute(
-                            "UPDATE orders SET status = ?1, stored_file_path = NULL, updated_at = ?2 WHERE id = ?3",
+                            "UPDATE orders
+                             SET status = ?1,
+                                 stored_file_path = NULL,
+                                 payment_status = CASE WHEN payment_status = 'counter_pending' THEN 'counter_paid' ELSE payment_status END,
+                                 updated_at = ?2
+                             WHERE id = ?3",
                             params![new_status, now, order_id],
                         )
                         .map_err(|e| e.to_string())?;
@@ -1062,7 +1374,12 @@ impl Database {
 
                 let file_to_delete = if new_status == "ready" {
                     sqlx::query(
-                        "UPDATE orders SET status = $1, stored_file_path = NULL, updated_at = $2 WHERE id = $3",
+                        "UPDATE orders
+                         SET status = $1,
+                             stored_file_path = NULL,
+                             payment_status = CASE WHEN payment_status = 'counter_pending' THEN 'counter_paid' ELSE payment_status END,
+                             updated_at = $2
+                         WHERE id = $3",
                     )
                     .bind(new_status)
                     .bind(&now)
@@ -1112,6 +1429,11 @@ impl Database {
             status: row.get(14)?,
             created_at: row.get(15)?,
             updated_at: row.get(16)?,
+            payment_method: row.get(17)?,
+            payment_status: row.get(18)?,
+            razorpay_order_id: row.get(19)?,
+            razorpay_payment_id: row.get(20)?,
+            settled_to: row.get(21)?,
         })
     }
 
@@ -1138,6 +1460,198 @@ impl Database {
             status: row.try_get(14).map_err(|e| e.to_string())?,
             created_at: row.try_get(15).map_err(|e| e.to_string())?,
             updated_at: row.try_get(16).map_err(|e| e.to_string())?,
+            payment_method: row.try_get(17).map_err(|e| e.to_string())?,
+            payment_status: row.try_get(18).map_err(|e| e.to_string())?,
+            razorpay_order_id: row.try_get(19).map_err(|e| e.to_string())?,
+            razorpay_payment_id: row.try_get(20).map_err(|e| e.to_string())?,
+            settled_to: row.try_get(21).map_err(|e| e.to_string())?,
         })
+    }
+
+    pub async fn get_shop_payment_credentials(
+        &self,
+        slug: &str,
+    ) -> Result<Option<ShopPaymentCredentials>, String> {
+        match self {
+            Self::Sqlite(arc_conn) => {
+                let conn = arc_conn.lock().unwrap();
+                conn.query_row(
+                    "SELECT payment_mode, upi_id, razorpay_account_id, razorpay_key_id, razorpay_key_secret
+                     FROM shops WHERE slug = ?1",
+                    params![slug],
+                    |r| {
+                        Ok(ShopPaymentCredentials {
+                            payment_mode: r.get(0)?,
+                            upi_id: r.get(1)?,
+                            razorpay_account_id: r.get(2)?,
+                            razorpay_key_id: r.get(3)?,
+                            razorpay_key_secret: r.get(4)?,
+                        })
+                    },
+                )
+                .optional()
+                .map_err(|e| e.to_string())
+            }
+            Self::Postgres(pool) => {
+                let row_opt = sqlx::query(
+                    "SELECT payment_mode, upi_id, razorpay_account_id, razorpay_key_id, razorpay_key_secret
+                     FROM shops WHERE slug = $1",
+                )
+                .bind(slug)
+                .fetch_optional(pool)
+                .await
+                .map_err(|e| e.to_string())?;
+                match row_opt {
+                    Some(r) => Ok(Some(ShopPaymentCredentials {
+                        payment_mode: r.try_get(0).map_err(|e| e.to_string())?,
+                        upi_id: r.try_get(1).map_err(|e| e.to_string())?,
+                        razorpay_account_id: r.try_get(2).map_err(|e| e.to_string())?,
+                        razorpay_key_id: r.try_get(3).map_err(|e| e.to_string())?,
+                        razorpay_key_secret: r.try_get(4).map_err(|e| e.to_string())?,
+                    })),
+                    None => Ok(None),
+                }
+            }
+        }
+    }
+
+    pub async fn set_order_razorpay_order_id(
+        &self,
+        order_id: &str,
+        razorpay_order_id: &str,
+        settled_to: &str,
+    ) -> Result<(), String> {
+        let now = Utc::now().to_rfc3339();
+        match self {
+            Self::Sqlite(arc_conn) => {
+                let conn = arc_conn.lock().unwrap();
+                conn.execute(
+                    "UPDATE orders SET razorpay_order_id = ?1, settled_to = ?2, updated_at = ?3 WHERE id = ?4",
+                    params![razorpay_order_id, settled_to, now, order_id],
+                )
+                .map_err(|e| e.to_string())?;
+                Ok(())
+            }
+            Self::Postgres(pool) => {
+                sqlx::query(
+                    "UPDATE orders SET razorpay_order_id = $1, settled_to = $2, updated_at = $3 WHERE id = $4",
+                )
+                .bind(razorpay_order_id)
+                .bind(settled_to)
+                .bind(&now)
+                .bind(order_id)
+                .execute(pool)
+                .await
+                .map_err(|e| e.to_string())?;
+                Ok(())
+            }
+        }
+    }
+
+    pub async fn mark_order_paid(
+        &self,
+        order_id: &str,
+        payment_status: &str,
+        razorpay_payment_id: Option<&str>,
+    ) -> Result<Option<(OrderRecord, bool)>, String> {
+        let now = Utc::now().to_rfc3339();
+        match self {
+            Self::Sqlite(arc_conn) => {
+                let was_newly_paid = {
+                    let conn = arc_conn.lock().unwrap();
+                    let prev_status: Option<String> = conn
+                        .query_row(
+                            "SELECT payment_status FROM orders WHERE id = ?1",
+                            params![order_id],
+                            |r| r.get(0),
+                        )
+                        .optional()
+                        .map_err(|e| e.to_string())?;
+                    let Some(prev) = prev_status else {
+                        return Ok(None);
+                    };
+                    let newly_paid = prev != "paid";
+                    if let Some(pid) = razorpay_payment_id {
+                        conn.execute(
+                            "UPDATE orders SET payment_status = ?1, razorpay_payment_id = ?2, updated_at = ?3 WHERE id = ?4",
+                            params![payment_status, pid, now, order_id],
+                        )
+                        .map_err(|e| e.to_string())?;
+                    } else {
+                        conn.execute(
+                            "UPDATE orders SET payment_status = ?1, updated_at = ?2 WHERE id = ?3",
+                            params![payment_status, now, order_id],
+                        )
+                        .map_err(|e| e.to_string())?;
+                    }
+                    newly_paid
+                };
+                let order = self.get_order(order_id).await?;
+                Ok(order.map(|o| (o, was_newly_paid)))
+            }
+            Self::Postgres(pool) => {
+                let prev_opt: Option<String> = sqlx::query_scalar(
+                    "SELECT payment_status FROM orders WHERE id = $1",
+                )
+                .bind(order_id)
+                .fetch_optional(pool)
+                .await
+                .map_err(|e| e.to_string())?;
+
+                let Some(prev) = prev_opt else {
+                    return Ok(None);
+                };
+                let newly_paid = prev != "paid";
+                if let Some(pid) = razorpay_payment_id {
+                    sqlx::query(
+                        "UPDATE orders SET payment_status = $1, razorpay_payment_id = $2, updated_at = $3 WHERE id = $4",
+                    )
+                    .bind(payment_status)
+                    .bind(pid)
+                    .bind(&now)
+                    .bind(order_id)
+                    .execute(pool)
+                    .await
+                    .map_err(|e| e.to_string())?;
+                } else {
+                    sqlx::query(
+                        "UPDATE orders SET payment_status = $1, updated_at = $2 WHERE id = $3",
+                    )
+                    .bind(payment_status)
+                    .bind(&now)
+                    .bind(order_id)
+                    .execute(pool)
+                    .await
+                    .map_err(|e| e.to_string())?;
+                }
+                let order = self.get_order(order_id).await?;
+                Ok(order.map(|o| (o, newly_paid)))
+            }
+        }
+    }
+
+    pub async fn find_order_id_by_razorpay_order_id(
+        &self,
+        razorpay_order_id: &str,
+    ) -> Result<Option<String>, String> {
+        match self {
+            Self::Sqlite(arc_conn) => {
+                let conn = arc_conn.lock().unwrap();
+                conn.query_row(
+                    "SELECT id FROM orders WHERE razorpay_order_id = ?1 LIMIT 1",
+                    params![razorpay_order_id],
+                    |r| r.get(0),
+                )
+                .optional()
+                .map_err(|e| e.to_string())
+            }
+            Self::Postgres(pool) => {
+                sqlx::query_scalar("SELECT id FROM orders WHERE razorpay_order_id = $1 LIMIT 1")
+                    .bind(razorpay_order_id)
+                    .fetch_optional(pool)
+                    .await
+                    .map_err(|e| e.to_string())
+            }
+        }
     }
 }

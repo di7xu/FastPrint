@@ -3,6 +3,7 @@ import { QRCodeCanvas } from 'qrcode.react';
 import {
   CheckCircle2,
   Copy,
+  CreditCard,
   Download,
   FileText,
   Plus,
@@ -18,6 +19,7 @@ import type {
   NetworkInfo,
   OrderRecord,
   ShopConfig,
+  ShopPaymentMode,
   UpdateCheckResult,
   WindowsPrinter,
 } from '../types';
@@ -25,11 +27,13 @@ import {
   checkAppUpdate,
   fetchPrinters,
   getOrderFileUrl,
+  markOrderCounterPaid,
   updateOrderStatus,
   updateShop,
 } from '../services/api';
 import { formatInr, formatTimeAgo } from '../utils/formatters';
 import { DocumentPreviewModal } from './DocumentPreviewModal';
+import { PaymentSetupFields } from './PaymentSetupFields';
 import { PrintSettingsModal } from './PrintSettingsModal';
 import { UpdateModal } from './UpdateModal';
 
@@ -84,6 +88,11 @@ export function ShopOwnerView({
 
   const [draftName, setDraftName] = useState(shop.name);
   const [draftLocation, setDraftLocation] = useState(shop.location);
+  const [draftPaymentMode, setDraftPaymentMode] = useState<ShopPaymentMode>(shop.paymentMode);
+  const [draftUpiId, setDraftUpiId] = useState(shop.upiId);
+  const [draftAccountId, setDraftAccountId] = useState(shop.razorpayAccountId);
+  const [draftKeyId, setDraftKeyId] = useState(shop.razorpayKeyId);
+  const [draftKeySecret, setDraftKeySecret] = useState('');
   const [draftOptions, setDraftOptions] = useState<DraftPrintOption[]>([]);
   const [draftAddons, setDraftAddons] = useState<DraftAddon[]>([]);
   const [savingShop, setSavingShop] = useState(false);
@@ -111,6 +120,11 @@ export function ShopOwnerView({
   useEffect(() => {
     setDraftName(shop.name);
     setDraftLocation(shop.location);
+    setDraftPaymentMode(shop.paymentMode);
+    setDraftUpiId(shop.upiId);
+    setDraftAccountId(shop.razorpayAccountId);
+    setDraftKeyId(shop.razorpayKeyId);
+    setDraftKeySecret('');
     setDraftOptions(
       shop.printOptions.map((o) => ({
         id: o.id,
@@ -170,7 +184,10 @@ export function ShopOwnerView({
     const printing = orders.filter((o) => o.status === 'printing').length;
     const ready = orders.filter((o) => o.status === 'ready').length;
     const revenue = orders.reduce((s, o) => s + o.totalAmount, 0);
-    return { placed, printing, ready, revenue };
+    const paidOnlineRevenue = orders
+      .filter((o) => o.paymentStatus === 'paid')
+      .reduce((s, o) => s + o.totalAmount, 0);
+    return { placed, printing, ready, revenue, paidOnlineRevenue };
   }, [orders]);
 
   const permanentQrUrl = `${qrBaseUrl.replace(/\/+$/, '')}/s/${shop.slug}`;
@@ -181,6 +198,10 @@ export function ShopOwnerView({
         name: shop.name,
         location: shop.location,
         isOnline: !shop.isOnline,
+        paymentMode: shop.paymentMode,
+        upiId: shop.upiId,
+        razorpayAccountId: shop.razorpayAccountId,
+        razorpayKeyId: shop.razorpayKeyId,
         printOptions: shop.printOptions.map((o) => ({
           id: o.id,
           name: o.name,
@@ -226,10 +247,28 @@ export function ShopOwnerView({
     }
   };
 
+  const handleMarkPaid = async (order: OrderRecord) => {
+    setBusyOrderId(order.id);
+    try {
+      const updated = await markOrderCounterPaid(order.id);
+      onOrderUpdated(updated);
+      setToast(`Payment marked collected for ${order.token}`);
+    } catch (err) {
+      setToast(err instanceof Error ? err.message : 'Unable to mark payment collected');
+    } finally {
+      setBusyOrderId(null);
+    }
+  };
+
   const handleSaveCatalog = async () => {
     setSaveError(null);
     if (!draftName.trim()) {
       setSaveError('Shop name is required.');
+      return;
+    }
+
+    if (draftKeyId.trim() && !draftKeySecret.trim() && !shop.hasKeySecret) {
+      setSaveError('Please enter both your Merchant Key ID and Key Secret.');
       return;
     }
 
@@ -262,11 +301,17 @@ export function ShopOwnerView({
         name: draftName.trim(),
         location: draftLocation.trim(),
         isOnline: shop.isOnline,
+        paymentMode: draftPaymentMode,
+        upiId: draftUpiId.trim(),
+        razorpayAccountId: draftAccountId.trim(),
+        razorpayKeyId: draftKeyId.trim(),
+        ...(draftKeySecret.trim() ? { razorpayKeySecret: draftKeySecret.trim() } : {}),
         printOptions: cleanOptions,
         addons: cleanAddons,
       });
       onShopUpdated(updated);
-      setToast('Shop rates and service list saved');
+      setDraftKeySecret('');
+      setToast('Shop payment, rates and details saved');
     } catch (err) {
       setSaveError(err instanceof Error ? err.message : 'Unable to save changes');
     } finally {
@@ -407,10 +452,28 @@ export function ShopOwnerView({
           </p>
         </div>
         <div className="rounded-xl border border-gray-200 bg-white p-3.5">
-          <p className="text-xs text-gray-500">Total Collected</p>
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs text-gray-500">Total Collected</p>
+            <button
+              type="button"
+              onClick={() => setActiveTab('setup')}
+              className={`rounded-full px-2 py-0.5 text-[11px] font-medium transition-colors min-h-0 ${
+                shop.onlinePaymentReady
+                  ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                  : 'bg-amber-50 text-amber-800 hover:bg-amber-100'
+              }`}
+            >
+              {shop.onlinePaymentReady ? 'Online Pay On' : 'Setup Online Pay'}
+            </button>
+          </div>
           <p className="mt-1 text-2xl font-semibold text-gray-900 tabular-nums">
             {formatInr(stats.revenue)}
           </p>
+          {stats.paidOnlineRevenue > 0 && (
+            <p className="mt-0.5 text-[11px] text-emerald-700 tabular-nums">
+              {formatInr(stats.paidOnlineRevenue)} received online
+            </p>
+          )}
         </div>
       </section>
 
@@ -533,7 +596,22 @@ export function ShopOwnerView({
                         </td>
 
                         <td className="py-3.5 sm:px-3 align-top font-semibold text-gray-900 tabular-nums">
-                          {formatInr(order.totalAmount)}
+                          <div>{formatInr(order.totalAmount)}</div>
+                          <div className="mt-1">
+                            {order.paymentStatus === 'paid' ? (
+                              <span className="inline-flex items-center rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
+                                Paid Online
+                              </span>
+                            ) : order.paymentStatus === 'counter_paid' ? (
+                              <span className="inline-flex items-center rounded-full bg-blue-50 px-2 py-0.5 text-[11px] font-medium text-blue-700">
+                                Paid at Counter
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800">
+                                Collect at Counter
+                              </span>
+                            )}
+                          </div>
                         </td>
 
                         <td className="py-3.5 sm:px-3 align-top">
@@ -555,33 +633,47 @@ export function ShopOwnerView({
                         </td>
 
                         <td className="py-3.5 sm:pl-3 sm:pr-5 align-top">
-                          {order.status !== 'ready' ? (
-                            <div className="flex flex-wrap sm:justify-end gap-2">
+                          <div className="flex flex-wrap sm:justify-end gap-2">
+                            {order.paymentStatus === 'counter_pending' && (
                               <button
                                 type="button"
                                 disabled={isBusy}
-                                onClick={() => handlePrintNow(order)}
-                                className="glass-btn-primary inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold disabled:opacity-50"
+                                onClick={() => void handleMarkPaid(order)}
+                                className="glass-btn inline-flex items-center gap-1 rounded-lg px-2.5 py-2 text-xs font-semibold text-gray-800 disabled:opacity-50"
                               >
-                                <Printer className="h-3.5 w-3.5" />
-                                <span>Print Now</span>
+                                <CreditCard className="h-3.5 w-3.5" />
+                                <span>Mark Paid</span>
                               </button>
+                            )}
 
-                              <button
-                                type="button"
-                                disabled={isBusy}
-                                onClick={() => void handleMarkReady(order)}
-                                className="glass-btn-emerald inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold text-emerald-900 disabled:opacity-50"
-                              >
-                                <CheckCircle2 className="h-3.5 w-3.5" />
-                                <span>Mark as Ready</span>
-                              </button>
-                            </div>
-                          ) : (
-                            <div className="sm:text-right text-xs text-gray-500">
-                              Ready for pickup
-                            </div>
-                          )}
+                            {order.status !== 'ready' ? (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => handlePrintNow(order)}
+                                  className="glass-btn-primary inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold disabled:opacity-50"
+                                >
+                                  <Printer className="h-3.5 w-3.5" />
+                                  <span>Print Now</span>
+                                </button>
+
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => void handleMarkReady(order)}
+                                  className="glass-btn-emerald inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold text-emerald-900 disabled:opacity-50"
+                                >
+                                  <CheckCircle2 className="h-3.5 w-3.5" />
+                                  <span>Mark as Ready</span>
+                                </button>
+                              </>
+                            ) : (
+                              <span className="inline-flex items-center text-xs text-gray-500 py-2">
+                                Ready for pickup
+                              </span>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     );
@@ -667,6 +759,46 @@ export function ShopOwnerView({
                   )}
                 </select>
               </div>
+            </section>
+
+            <section className="rounded-2xl border border-gray-200 bg-white p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <CreditCard className="h-4 w-4 text-gray-700" />
+                  <div>
+                    <h2 className="text-base font-semibold text-gray-900">
+                      Payment &amp; Bank Payout
+                    </h2>
+                    <p className="text-xs text-gray-500">
+                      Linked directly to your single Counter QR — set up once
+                    </p>
+                  </div>
+                </div>
+                <span
+                  className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium ${
+                    shop.onlinePaymentReady
+                      ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                      : 'border-amber-200 bg-amber-50 text-amber-800'
+                  }`}
+                >
+                  {shop.onlinePaymentReady ? 'Online Checkout Active' : 'Counter Pay Only'}
+                </span>
+              </div>
+
+              <PaymentSetupFields
+                paymentMode={draftPaymentMode}
+                upiId={draftUpiId}
+                linkedAccountId={draftAccountId}
+                merchantKeyId={draftKeyId}
+                merchantSecret={draftKeySecret}
+                hasSavedSecret={shop.hasKeySecret}
+                onlineReady={shop.onlinePaymentReady}
+                onPaymentModeChange={setDraftPaymentMode}
+                onUpiIdChange={setDraftUpiId}
+                onLinkedAccountIdChange={setDraftAccountId}
+                onMerchantKeyIdChange={setDraftKeyId}
+                onMerchantSecretChange={setDraftKeySecret}
+              />
             </section>
 
             <section className="rounded-2xl border border-gray-200 bg-white p-5 space-y-4">
@@ -882,7 +1014,7 @@ export function ShopOwnerView({
                 className="glass-btn-primary inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-semibold disabled:opacity-50"
               >
                 <Save className="h-4 w-4" />
-                <span>{savingShop ? 'Saving...' : 'Save Prices & Update QR'}</span>
+                <span>{savingShop ? 'Saving...' : 'Save Settings & Update QR'}</span>
               </button>
             </section>
           </div>
