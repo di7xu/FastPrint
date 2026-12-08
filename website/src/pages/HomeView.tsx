@@ -12,7 +12,7 @@ import { HeroCounterScene, type HeroHotspot } from '../components/3d/HeroCounter
 import { WorkflowPipeline3D } from '../components/3d/WorkflowPipeline3D';
 import { PrintConfigPreview3D } from '../components/3d/PrintConfigPreview3D';
 
-export type NavTab = 'overview' | 'analyzer' | 'updates' | 'manage';
+export type NavTab = 'overview' | 'analyzer' | 'updates';
 
 interface HomeViewProps {
   manifest: ReleaseManifest;

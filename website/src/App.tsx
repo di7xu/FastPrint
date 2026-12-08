@@ -9,7 +9,6 @@ import {
 import { HomeView, type NavTab } from './pages/HomeView';
 import { AnalyzerView } from './pages/AnalyzerView';
 import { UpdatesView } from './pages/UpdatesView';
-import { ManageView } from './pages/ManageView';
 
 const INITIAL_MANIFEST: ReleaseManifest = {
   latestVersion: '0.2.0',
@@ -134,7 +133,6 @@ export function App() {
                   ['overview', 'Overview'],
                   ['analyzer', 'Features'],
                   ['updates', 'Updates'],
-                  ['manage', 'Manage'],
                 ] as const
               ).map(([tab, label]) => (
                 <button
@@ -180,16 +178,6 @@ export function App() {
             localMsi={localMsi}
             feedSource={feedSource}
             onRefreshFeed={hydrateAll}
-          />
-        )}
-        {activeTab === 'manage' && (
-          <ManageView
-            manifest={manifest}
-            features={features}
-            localMsi={localMsi}
-            onManifestSaved={setManifest}
-            onFeaturesSaved={setFeatures}
-            onResetAll={hydrateAll}
           />
         )}
       </main>

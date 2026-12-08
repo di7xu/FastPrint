@@ -6,37 +6,16 @@ import type {
   ReleaseManifest,
 } from '../types';
 
-const RELEASES_STORAGE_KEY = 'fp_web_releases_override_v2';
-const FEATURES_STORAGE_KEY = 'fp_web_features_override_v2';
-
 const SUPABASE_URL = (import.meta.env.VITE_SUPABASE_URL || '').trim();
 const SUPABASE_ANON_KEY = (import.meta.env.VITE_SUPABASE_ANON_KEY || '').trim();
-const SUPABASE_BUCKET = (import.meta.env.VITE_SUPABASE_INSTALLERS_BUCKET || 'installers').trim();
-
-export const ADMIN_PASSCODE = (
-  import.meta.env.VITE_ADMIN_PASSCODE || 'fastprint-admin-2026'
-).trim();
-
-export function isSupabaseConfigured(): boolean {
-  return Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
-}
 
 let cachedClient: SupabaseClient | null = null;
-export function getSupabaseClient(): SupabaseClient | null {
-  if (!isSupabaseConfigured()) return null;
+function getSupabaseClient(): SupabaseClient | null {
+  if (!SUPABASE_URL || !SUPABASE_ANON_KEY) return null;
   if (!cachedClient) {
     cachedClient = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
   }
   return cachedClient;
-}
-
-export async function computeSha256Hex(file: File): Promise<string> {
-  const buffer = await file.arrayBuffer();
-  const digest = await crypto.subtle.digest('SHA-256', buffer);
-  return Array.from(new Uint8Array(digest))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('')
-    .toUpperCase();
 }
 
 export function formatBytes(bytes: number): string {
@@ -118,99 +97,13 @@ export async function loadReleaseManifest(): Promise<{
         };
       }
     } catch {
-      // fall through cleanly to local manifest
+      // fall through cleanly to static manifest
     }
   }
 
   const baseRes = await fetch('/releases.json', { cache: 'no-store' });
   const baseManifest = (await baseRes.json()) as ReleaseManifest;
-
-  const overrideRaw = localStorage.getItem(RELEASES_STORAGE_KEY);
-  if (overrideRaw) {
-    try {
-      const parsed = JSON.parse(overrideRaw) as ReleaseManifest;
-      if (parsed && Array.isArray(parsed.releases) && parsed.releases.length > 0) {
-        return { manifest: parsed, source: 'local-override' };
-      }
-    } catch {
-      // ignore corrupted local cache
-    }
-  }
-
   return { manifest: baseManifest, source: 'public-json' };
-}
-
-export async function saveReleaseManifest(manifest: ReleaseManifest): Promise<{
-  persistedTo: 'supabase' | 'local-file' | 'browser-storage';
-}> {
-  localStorage.setItem(RELEASES_STORAGE_KEY, JSON.stringify(manifest));
-
-  const client = getSupabaseClient();
-  if (client && manifest.releases.length > 0) {
-    const rows = manifest.releases.map((rel) => ({
-      version: rel.version,
-      title: rel.title,
-      channel: rel.channel,
-      summary: rel.summary,
-      highlights: rel.highlights,
-      installer_filename: rel.installerFilename,
-      download_url: rel.downloadUrl,
-      file_size_bytes: rel.fileSizeBytes,
-      sha256: rel.sha256,
-      mandatory: rel.mandatory,
-      is_published: rel.isPublished,
-      published_at: rel.publishedAt,
-    }));
-    const { error } = await client.from('app_releases').upsert(rows, { onConflict: 'version' });
-    if (!error) {
-      return { persistedTo: 'supabase' };
-    }
-  }
-
-  if (import.meta.env.DEV) {
-    try {
-      const res = await fetch('/__local-api/save-releases', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(manifest),
-      });
-      if (res.ok) {
-        return { persistedTo: 'local-file' };
-      }
-    } catch {
-      // static preview mode fallback
-    }
-  }
-
-  return { persistedTo: 'browser-storage' };
-}
-
-export async function uploadMsiToSupabase(file: File, version: string): Promise<{
-  publicUrl: string;
-  sha256: string;
-  sizeBytes: number;
-}> {
-  const client = getSupabaseClient();
-  if (!client) {
-    throw new Error('Supabase keys are not configured yet in website/.env.');
-  }
-  const sha256 = await computeSha256Hex(file);
-  const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
-  const objectPath = `v${version}/${safeName}`;
-
-  const { error } = await client.storage.from(SUPABASE_BUCKET).upload(objectPath, file, {
-    upsert: true,
-    contentType: 'application/x-msi',
-  });
-  if (error) {
-    throw new Error(`Supabase Storage upload failed: ${error.message}`);
-  }
-  const { data } = client.storage.from(SUPABASE_BUCKET).getPublicUrl(objectPath);
-  return {
-    publicUrl: data.publicUrl,
-    sha256,
-    sizeBytes: file.size,
-  };
 }
 
 export async function loadProductFeatures(): Promise<ProductFeature[]> {
@@ -237,62 +130,6 @@ export async function loadProductFeatures(): Promise<ProductFeature[]> {
     }
   }
 
-  const overrideRaw = localStorage.getItem(FEATURES_STORAGE_KEY);
-  if (overrideRaw) {
-    try {
-      const parsed = JSON.parse(overrideRaw) as ProductFeature[];
-      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-    } catch {
-      // ignore invalid cache
-    }
-  }
-
   const res = await fetch('/features.json', { cache: 'no-store' });
   return (await res.json()) as ProductFeature[];
-}
-
-export async function saveProductFeatures(features: ProductFeature[]): Promise<{
-  persistedTo: 'supabase' | 'local-file' | 'browser-storage';
-}> {
-  localStorage.setItem(FEATURES_STORAGE_KEY, JSON.stringify(features));
-
-  const client = getSupabaseClient();
-  if (client && features.length > 0) {
-    const rows = features.map((f, idx) => ({
-      id: f.id,
-      title: f.title,
-      category: f.category,
-      status: f.status,
-      summary: f.summary,
-      specs: f.specs,
-      sort_order: idx + 1,
-      updated_at: new Date().toISOString(),
-    }));
-    const { error } = await client.from('product_features').upsert(rows, { onConflict: 'id' });
-    if (!error) {
-      return { persistedTo: 'supabase' };
-    }
-  }
-
-  if (import.meta.env.DEV) {
-    try {
-      const res = await fetch('/__local-api/save-features', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(features),
-      });
-      if (res.ok) {
-        return { persistedTo: 'local-file' };
-      }
-    } catch {
-      // static mode fallback
-    }
-  }
-
-  return { persistedTo: 'browser-storage' };
-}
-
-export function clearLocalOverrides(): void {
-  localStorage.removeItem(RELEASES_STORAGE_KEY);
-  localStorage.removeItem(FEATURES_STORAGE_KEY);
 }

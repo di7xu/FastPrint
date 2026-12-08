@@ -30,7 +30,7 @@ Busy campus photocopy and print counters lose minutes on every customer juggling
 ---
 
 ## Repository Structure
-* **`website/`** — Public 3D product website, interactive workflow & print configurator scenes, `.msi` download hub, release/feature management portal, and `/api/keepalive` Vercel serverless cron.
+* **`website/`** — Public 3D product website, interactive workflow & print configurator scenes, `.msi` download hub, and `/api/keepalive` Vercel serverless cron.
 * **`frontend/`** — React 19 + TypeScript + Tailwind CSS v4 shopkeeper counter UI and QR-isolated mobile ordering flow.
 * **`backend/`** — Rust (`axum` + `tokio` + `rusqlite` / `sqlx` + `lopdf`) API, PDF page verification, Windows print dispatcher, and `.msi` Air-Update verifier (`SHA-256`).
 * **`src-tauri/`** — Tauri v2 desktop wrapper + WiX `.msi` packaging with clean upgrade/uninstall process handling (`close_on_uninstall.wxs`).
@@ -49,8 +49,6 @@ Busy campus photocopy and print counters lose minutes on every customer juggling
 * Configure Environment Variables in Vercel Project Settings *(never commit secrets to git)*:
   * `VITE_SUPABASE_URL`
   * `VITE_SUPABASE_ANON_KEY`
-  * `VITE_SUPABASE_INSTALLERS_BUCKET=installers`
-  * `VITE_ADMIN_PASSCODE`
   * `BACKEND_HEALTH_URL` *(optional Render `/api/health` ping target)*
 
 ### 3. Backend Container (`backend/` on Render)
